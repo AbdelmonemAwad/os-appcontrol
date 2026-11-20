@@ -383,7 +383,8 @@ writes no such rule: its tables are aliases, and a rule names them like any othe
   application's table (`appcontrol_YouTube`) or a category's (`appcontrol_cat_Video`) as its
   destination and the gateway, or a gateway group, as its Gateway; above the rule that passes that
   network to any, since the first rule that matches decides. Its family is its gateway's: OPNsense
-  loads a rule switched off when they differ, so one rule for IPv4 and IPv6 is sent by no gateway.
+  loads a rule switched off when they differ, and makes a rule for IPv4 and IPv6 one rule of each
+  family first, so only the gateway's family goes by it and the other goes on to the rules below.
 - **a connection keeps the gateway it began with** - pf keeps a rule's gateway in the connection's
   state, and a connection cannot move to another way out: its address after NAT would change. A server
   joins an application's table once nDPI names a connection to it, after that connection's first
@@ -392,26 +393,41 @@ writes no such rule: its tables are aliases, and a rule names them like any othe
   rule with a gateway: a cut would not move what the first packets already sent, the server's name
   among them. A server that several applications share is in the table of each one nDPI named on it,
   and is sent by the gateway for all of them.
+- **a name any device writes** - a server joins an application's table by the name a connection to it
+  carried: TLS's and QUIC's server name, HTTP's Host, which the device writes. Only a blocked
+  application's table waits for the firewall's resolver to give that address for that name (cut.py,
+  [above](#how-an-application-is-blocked)); a table a gateway rule names does not. A device can so put
+  an address of its choosing in the table - the firewall's own and its internal networks' hosts aside -
+  and every device's new connections to that address then take the rule's gateway while it is there,
+  an hour unseen by default: into a tunnel, or out of it. The page's note says so.
 - **in hardware** - where os-xgs-npu offloads a connection, its driver keeps the rule's gateway since
   os-xgs-npu #1184, measured there on the second XGS 3300 on 2026-11-17 (2.38 GB by the rule's gateway,
   none by the main route) and not on the XGS 136. A driver before it takes a connection in hardware by
-  the main route, whatever its rule: the page says which is loaded.
+  the main route, whatever its rule: the page says which is loaded. The driver's counts under the grid
+  are its own: connections made with the next hop of a rule - route-to or reply-to, of any rule, not
+  these rules alone - and the times one was left to the host, since the driver was loaded.
 - **the page** - Applications ends with *Rules with a gateway*: each rule of Firewall: Rules, and each
-  older rule of config.xml's filter section, that has a Gateway and names a table of the plugin's - its
-  interfaces, its tables, its gateway, and its state in OPNsense's own terms: in force (pf holds it with
+  older rule of config.xml's filter section, that has a Gateway and names a table of the plugin's, in
+  pf's order - its interfaces by their names, its tables, its gateway, and its state in OPNsense's own
+  terms: in force (pf holds it with
   route-to, found by the rule's uuid, its label in pf), loaded without its gateway (OPNsense did not know
   the gateway or it had no address: its connections take the main route), not in pf (not applied yet,
   or its gateway down while Firewall: Settings: Advanced skips the rules of a gateway down), switched
-  off, a block or reject rule (no gateway on it), IPv4 and IPv6 in one rule, a gateway of the other
-  family, its table switched off; beside it, a table in the source - where it matches connections from
-  the servers, not to them - and a gateway switched off. Each rule's connections now, and its packets
-  and bytes since the rules were loaded, from pf's counters; under the grid, whether a connection in
+  off, a block or reject rule (no gateway on it), a gateway of the other family, its table switched
+  off; beside it, a table in the source - where it matches connections from the servers, not to them -
+  a gateway switched off (its rule loaded without it, whatever its family), and IPv4 and IPv6 in one
+  rule (only the gateway's family goes by it). Each rule's connections now from pf's counters, and its
+  packets and bytes since the rules were loaded in two hidden columns: for a connection in hardware
+  they hold what os-xgs-npu gives back to pf (its count_to_pf). Under the grid, whether a connection in
   hardware keeps its rule's gateway, with the driver's counts. An older rule's label in pf is OPNsense's
   hash of its whole entry, not made again here: it is judged by config.xml alone, and OPNsense's
-  migration page moves it to Firewall: Rules.
+  migration page moves it to Firewall: Rules. Only the tables a rule names itself are read: a rule
+  whose destination is an owner's alias that holds `appcontrol_YouTube` is not listed.
 - **read only** - `gateways.py` (configd `appcontrol gateways`) reads config.xml, `pfctl -v -s rules` and
-  `sysctl -i` for the drivers' counts, and changes nothing. It is the same file in os-appcontrol and
-  os-useridentity but for each plugin's names.
+  `sysctl -i` for the drivers' counts, and changes nothing; `gateways.py hardware` reads sysctl alone,
+  for the line under the grid. It is the same file in os-appcontrol and os-useridentity but for each
+  plugin's names. The drivers' counts are read from their sysctl nodes directly, read only: were
+  os-xgs-npu to rename them, the page would warn as for a driver without them.
 
 ## Not yet, and why
 
@@ -520,6 +536,9 @@ writes no such rule: its tables are aliases, and a rule names them like any othe
   second XGS 3300 alone.
 - **the first connection to a server** - it takes the main route: its server joins the table only once
   nDPI has named it ([above](#a-rules-gateway-by-application)).
+- **a table a gateway rule names, filled from a name a device wrote** - not measured yet: an address
+  put in an application's table by a name sent to it, and then routed by the rule's gateway for every
+  device. A gateway rule's table does not wait for the resolver as a blocked one does.
 - **at line rate** - the service reads at most 2,000,000 packets an interface in a window - the rest
   waits - and follows at most 100,000 connections begun in one window, keeping 32 MiB of their packets;
   the page says how many windows were cut short. Its cost was measured at 941 Mbit/s (below); the rate
@@ -969,24 +988,28 @@ group; the XGS 136's boot, which follows; and its page in a browser (the picture
 On 2026-11-20, from the branch of the fourth part, away from an appliance - its checks, run under Python
 3.14, PHP 8.5 and node 24:
 
-- **the rules with a gateway** - `tools/test-gateways.py`, 43 checks, os-useridentity's own test on this
+- **the rules with a gateway** - `tools/test-gateways.py`, 50 checks, os-useridentity's own test on this
   plugin's names, on config.xml written there, `pfctl -v -s rules` and sysctl's lines as FreeBSD writes
   them, and stand-in pfctl and sysctl programs: a rule of Firewall: Rules found in pf by its uuid - in
   force with route-to, loaded without it, not loaded, pf not read - its lines' connections and counts
   summed and a rule without a label between them not counted; a rule switched off, a block and a reject
-  rule, IPv4 and IPv6 in one rule, a gateway and a group of the other family - a group as OPNsense 26.7
-  saves it and as before - a gateway of the older gateways section and one config.xml does not hold, a
-  table switched off, a table on the other side, a gateway switched off, an inverted table, a table among
-  other items; rules that are not the plugin's matter left out; the older rules of the filter section,
-  judged by config.xml alone; the order and the counts; the drivers' counts of a rule's gateway on the XGS
-  3300 and the XGS 136, a driver without them and none; the programs' answers and failures, and the script
-  run whole, printing JSON and exiting 0;
-- **the page's script for them** - `tools/test-gateways-page.js`, 13 checks under node: each state and
-  problem in its words, the tables, the rule linked, a group said, and the line under the grid - a
-  driver that keeps a rule's gateway with its counts, one that does not warned, none silent;
+  rule, IPv4 and IPv6 in one rule - in force by its gateway's half, the other family said - a gateway and
+  a group of the other family - a group as OPNsense 26.7 saves it and as before - a gateway of the older
+  gateways section and one config.xml does not hold, a table switched off, a table on the other side, a
+  gateway switched off, of the other family too, an inverted table, a table among other items; rules that
+  are not the plugin's matter left out; the older rules of the filter section, judged by config.xml
+  alone; pf's order - several interfaces, an interface group by its sequence, one interface, the older
+  rules after those of Firewall: Rules - and the interfaces by their names; the counts; the drivers'
+  counts of a rule's gateway on the XGS 3300 and the XGS 136, a driver without them and none; the
+  programs' answers and failures, and the script run whole, printing JSON and exiting 0, and asked for
+  the hardware alone;
+- **the page's script for them** - `tools/test-gateways-page.js`, 14 checks under node: each state and
+  problem in its words, IPv4 and IPv6 in one rule among them, the tables, the rule linked, a group said,
+  and the line under the grid - a driver that keeps a rule's gateway with its counts, one that does not
+  warned in full, none silent;
 - **the page's API** - `tools/test-mvc.php`, 35 checks now: the grid of the rules with a gateway, each
-  rule linked to Firewall: Rules by a uuid alone, a state or a problem not known not passed on, no
-  answer; the counts and the hardware without the rows;
+  rule linked to Firewall: Rules by a uuid alone, its interfaces by their names, a state or a problem
+  not known not passed on, no answer; the hardware alone, asked of sysctl alone;
 - **the strings** - `tools/check-strings.py`: 23 strings new to `source.json`, 16 of them waiting for
   their Arabic in opnsense-arabic;
 - **the rest** - the other checks as on 2026-11-20 above, each passing, and `php -l`, `py_compile` and
