@@ -70,6 +70,11 @@ jobs:
       - name: The cut of a blocked application's connections, and the hand-back from hardware
         run: python3 tools/test-cut.py
 
+      # The owner's rules with a gateway that name the plugin's tables: config.xml's two kinds of rules,
+      # pfctl -v -s rules as FreeBSD writes it, the os-xgs-npu drivers' counts of a rule's gateway.
+      - name: The rules with a gateway
+        run: python3 tools/test-gateways.py
+
       # The block rules the plugin registers, with stand-ins for OPNsense's Firewall Plugin and Alias model.
       - name: The block rules of the applications blocked
         run: php tools/test-rules.php

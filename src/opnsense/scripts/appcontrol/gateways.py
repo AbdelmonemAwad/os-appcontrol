@@ -1,0 +1,304 @@
+#!/usr/local/bin/python3
+#-
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+#
+"""The owner's rules that send a connection by a gateway and name one of this plugin's tables -
+OPNsense's own policy routing (plan item top-07): what each rule says, whether pf holds it with its
+gateway now, the connections it holds, and whether a connection in hardware keeps the rule's gateway.
+
+The plugin writes no rule for it: a rule with a gateway is OPNsense's own (Firewall: Rules, its
+Gateway field), and the plugin's tables are aliases a rule names like any other. What is read:
+
+- config.xml, with ElementTree: the rules of Firewall: Rules (OPNsense/Firewall/Filter/rules/rule)
+  and the older ones of the filter section, which OPNsense 26.7 still loads
+  (filter_core_rules_user()) and moves to Firewall: Rules through its migration page; the gateways,
+  for their family; and this plugin's aliases, named PREFIX and described DESCRIPTION.
+- pf's rules as loaded, `pfctl -v -s rules`: a rule of Firewall: Rules carries its uuid as its label
+  (FilterRuleField::serialize()), so its lines are found by it - with route-to when OPNsense knew
+  its gateway - with the connections it holds now (States) and its counts since the rules were last
+  loaded. An older rule's label is OPNsense's hash of its whole entry (Util::calcRuleHash()), not
+  made again here: such a rule is judged by config.xml alone.
+- sysctl, the os-xgs-npu drivers' count of the connections made in hardware with a rule's gateway
+  (os-xgs-npu #1184): dev.octep.0.dp.flow_rt and flow_rt_kept on the XGS 3300,
+  dev.npuep.0.flow.rt and rt_kept on the XGS 136. A driver loaded without them takes a connection
+  in hardware by the main route, whatever its rule's gateway.
+
+What a rule cannot do is OPNsense's own word (FilterRule::parseFilterRules(), 26.7): a block or a
+reject rule loses its gateway; a rule whose family is not its gateway's is loaded switched off - so
+one for IPv4 and IPv6 at once is never sent by a gateway, which has one family.
+
+This file is the same in os-useridentity and os-appcontrol but for the three names below.
+
+    gateways.py    print {rules, counts, pf, hardware} as JSON; read only, exits 0 whatever it
+                   could not read
+"""
+
+import json
+import re
+import subprocess
+import sys
+import xml.etree.ElementTree as ET
+
+# The plugin's own: its aliases, and the side of a rule its tables belong on.
+PREFIX = 'appcontrol_'
+DESCRIPTION = 'Application Control: '
+SIDE = 'destination'       # the tables hold servers: a rule names them as where its connections go
+
+CONFIG = '/conf/config.xml'
+PFCTL = '/sbin/pfctl'
+SYSCTL = '/sbin/sysctl'
+DRIVERS = (
+    # driver, its node, the count of connections made with a rule's gateway, of those left to the host
+    ('octep', 'dev.octep.0.dp.', 'flow_rt', 'flow_rt_kept'),
+    ('npuep', 'dev.npuep.0.flow.', 'rt', 'rt_kept'),
+)
+# read for each driver: hw_to_pf says the driver is loaded (os-xgs-npu's count_to_pf), the others its counts
+NAMES = tuple(node + name for _, node, rt, kept in DRIVERS for name in ('hw_to_pf', rt, kept))
+LABEL = re.compile(r'\blabel "([^"]*)"')
+ROUTE = re.compile(r'\broute-to\b')
+COUNTS = re.compile(r'\bPackets:\s*(\d+)\s+Bytes:\s*(\d+)\s+States:\s*(\d+)')
+UUID = re.compile(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')
+FAMILIES = ('inet', 'inet6')
+
+
+def _text(node, tag, default=''):
+    found = node.find(tag) if node is not None else None
+    if found is None:
+        return default
+    return (found.text or '').strip()
+
+
+def _items(text):
+    return [part.strip() for part in (text or '').split(',') if part.strip()]
+
+
+def ours(root):
+    """{name: switched on} of this plugin's aliases in Firewall: Aliases."""
+    out = {}
+    for alias in root.findall('OPNsense/Firewall/Alias/aliases/alias'):
+        name = _text(alias, 'name')
+        if name.startswith(PREFIX) and _text(alias, 'description').startswith(DESCRIPTION):
+            out[name] = _text(alias, 'enabled', '1') == '1'
+    return out
+
+
+def gateways(root):
+    """{name: {'family', 'off', 'kind'}} of System: Gateways - each gateway (OPNsense/Gateways, and the
+    older gateways section), and each group, whose family is its first known member's. A gateway made
+    by an interface itself (WAN_DHCP, for one) is not in config.xml until edited: not known here."""
+    out = {}
+    for node in root.findall('OPNsense/Gateways/gateway_item') + root.findall('gateways/gateway_item'):
+        name = _text(node, 'name')
+        if name and name not in out:
+            out[name] = {'family': _text(node, 'ipprotocol'), 'off': _text(node, 'disabled', '0') == '1',
+                         'kind': 'gateway'}
+    for node in root.findall('gateways/gateway_group'):
+        name = _text(node, 'name')
+        members = [(item.text or '').split('|')[0].strip() for item in node.findall('item')]
+        family = next((out[m]['family'] for m in members if m in out and out[m]['family']), '')
+        if name and name not in out:
+            out[name] = {'family': family, 'off': False, 'kind': 'group'}
+    return out
+
+
+def _sequence(node):
+    text = _text(node, 'sequence')
+    return int(text) if text.isdigit() else 0
+
+
+def new_rules(root):
+    """Firewall: Rules' rules that have a gateway, in their order."""
+    out = []
+    nodes = sorted(root.findall('OPNsense/Firewall/Filter/rules/rule'), key=_sequence)
+    for node in nodes:
+        gateway = _text(node, 'gateway')
+        if not gateway:
+            continue
+        out.append({
+            'store': 'rules', 'id': node.get('uuid') or '', 'enabled': _text(node, 'enabled', '1') == '1',
+            'action': _text(node, 'action', 'pass') or 'pass', 'interfaces': _items(_text(node, 'interface')),
+            'direction': _text(node, 'direction', 'in') or 'in', 'family': _text(node, 'ipprotocol', 'inet') or 'inet',
+            'source': _items(_text(node, 'source_net')) or ['any'], 'source_not': _text(node, 'source_not', '0') == '1',
+            'destination': _items(_text(node, 'destination_net')) or ['any'],
+            'destination_not': _text(node, 'destination_not', '0') == '1',
+            'gateway': gateway, 'description': _text(node, 'description'),
+        })
+    return out
+
+
+def _legacy_side(node):
+    if node is None:
+        return ['any'], False
+    address = _text(node, 'address')
+    network = _text(node, 'network')
+    items = [address] if address else ([network] if network else ['any'])
+    return items, node.find('not') is not None
+
+
+def old_rules(root):
+    """The filter section's older rules that have a gateway, in their order. One is switched off when
+    its disabled holds anything but 0, as OPNsense's rule parser takes it."""
+    out = []
+    for index, node in enumerate(root.findall('filter/rule')):
+        gateway = _text(node, 'gateway')
+        if not gateway:
+            continue
+        source, source_not = _legacy_side(node.find('source'))
+        destination, destination_not = _legacy_side(node.find('destination'))
+        out.append({
+            'store': 'filter', 'id': str(index), 'enabled': _text(node, 'disabled') in ('', '0'),
+            'action': _text(node, 'type', 'pass') or 'pass', 'interfaces': _items(_text(node, 'interface')),
+            'direction': _text(node, 'direction', 'in') or 'in', 'family': _text(node, 'ipprotocol', 'inet') or 'inet',
+            'source': source, 'source_not': source_not, 'destination': destination,
+            'destination_not': destination_not, 'gateway': gateway, 'description': _text(node, 'descr'),
+        })
+    return out
+
+
+def named(rule, mine):
+    """The plugin's tables a rule names: [{'name', 'side', 'inverted', 'enabled'}]."""
+    out = []
+    for side in ('source', 'destination'):
+        for item in rule[side]:
+            if item in mine:
+                out.append({'name': item, 'side': side, 'inverted': rule[side + '_not'], 'enabled': mine[item]})
+    return out
+
+
+def judge(rule, tables, known):
+    """(state or None, problems) from config.xml alone; None leaves the state to pf's rules."""
+    problems = []
+    if any(t['side'] != SIDE for t in tables):
+        problems.append('side')
+    gateway = known.get(rule['gateway'])
+    if gateway and gateway['off']:
+        problems.append('gateway_off')
+    if not rule['enabled']:
+        return 'off', problems
+    if rule['action'] != 'pass':
+        return 'not_pass', problems
+    if rule['family'] not in FAMILIES:
+        return 'both_families', problems
+    if gateway and gateway['family'] in FAMILIES and gateway['family'] != rule['family']:
+        return 'family', problems
+    if not any(t['enabled'] for t in tables):
+        return 'table_off', problems
+    return None, problems
+
+
+def loaded(text):
+    """{label: {'lines', 'route', 'states', 'packets', 'bytes'}} of pfctl -v -s rules: each rule line, then
+    its counters on the line after it."""
+    out = {}
+    entry = None
+    for line in (text or '').splitlines():
+        if line and not line[0].isspace():
+            found = LABEL.search(line)
+            entry = None
+            if found:
+                entry = out.setdefault(found.group(1), {'lines': 0, 'route': False, 'states': 0, 'packets': 0,
+                                                        'bytes': 0})
+                entry['lines'] += 1
+                entry['route'] = entry['route'] or bool(ROUTE.search(line))
+            continue
+        counted = COUNTS.search(line)
+        if counted and entry is not None:
+            entry['packets'] += int(counted.group(1))
+            entry['bytes'] += int(counted.group(2))
+            entry['states'] += int(counted.group(3))
+            entry = None
+    return out
+
+
+def hardware(text):
+    """{'driver', 'follows', 'rt', 'kept'} from sysctl's "name: value" lines: no driver - pf alone; a driver
+    with the counts - a connection in hardware keeps its rule's gateway; one without - it does not."""
+    values = {}
+    for line in (text or '').splitlines():
+        name, _, value = line.partition(':')
+        if name.strip() in NAMES and value.strip().isdigit():
+            values[name.strip()] = int(value.strip())
+    for driver, node, rt, kept in DRIVERS:
+        if any(name.startswith(node) for name in values):
+            follows = node + rt in values
+            return {'driver': driver, 'follows': follows, 'rt': values.get(node + rt), 'kept': values.get(node + kept)}
+    return {'driver': None, 'follows': None, 'rt': None, 'kept': None}
+
+
+def href(rule):
+    if rule['store'] == 'rules' and UUID.match(rule['id']):
+        return '/ui/firewall/filter#' + rule['id']
+    return '/ui/firewall/migration'
+
+
+def report(config=CONFIG, rules_text=None, sysctl_text=None):
+    """What the page shows. rules_text is pfctl -v -s rules' output, None when it could not be read."""
+    out = {'rules': [], 'counts': {'rules': 0, 'in_force': 0, 'attention': 0}, 'pf': rules_text is not None,
+           'hardware': hardware(sysctl_text)}
+    try:
+        root = ET.parse(config).getroot()
+    except (OSError, ET.ParseError):
+        out['error'] = 'config.xml could not be read'
+        return out
+    mine = ours(root)
+    known = gateways(root)
+    pf = loaded(rules_text) if rules_text is not None else None
+    for rule in new_rules(root) + old_rules(root):
+        tables = named(rule, mine)
+        if not tables:
+            continue
+        state, problems = judge(rule, tables, known)
+        found = (pf or {}).get(rule['id']) if rule['store'] == 'rules' else None
+        if state is None:
+            if rule['store'] != 'rules':
+                state = 'older'
+            elif pf is None:
+                state = 'unknown'
+            elif found is None:
+                state = 'not_loaded'
+            else:
+                state = 'in_force' if found['route'] else 'no_route'
+        gateway = known.get(rule['gateway']) or {}
+        out['rules'].append({
+            'store': rule['store'], 'id': rule['id'], 'description': rule['description'],
+            'interfaces': rule['interfaces'], 'direction': rule['direction'], 'family': rule['family'],
+            'gateway': rule['gateway'], 'gateway_kind': gateway.get('kind', ''), 'tables': tables,
+            'state': state, 'problems': problems, 'href': href(rule),
+            'states': found['states'] if found else None, 'packets': found['packets'] if found else None,
+            'bytes': found['bytes'] if found else None,
+        })
+    rows = out['rules']
+    out['counts'] = {'rules': len(rows), 'in_force': sum(1 for r in rows if r['state'] == 'in_force'),
+                     'attention': sum(1 for r in rows if r['state'] not in ('in_force', 'off') or r['problems'])}
+    return out
+
+
+def read_rules(pfctl=PFCTL):
+    try:
+        done = subprocess.run([pfctl, '-v', '-s', 'rules'], capture_output=True, text=True, errors='replace',
+                              timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return done.stdout if done.returncode == 0 else None
+
+
+def read_sysctl(sysctl=SYSCTL):
+    """sysctl -i: a name this kernel does not have is left out, not an error."""
+    try:
+        return subprocess.run([sysctl, '-i'] + list(NAMES), capture_output=True, text=True, errors='replace',
+                              timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ''
+
+
+def main(argv):
+    try:
+        print(json.dumps(report(rules_text=read_rules(), sysctl_text=read_sysctl())))
+    except Exception as error:                                           # noqa: BLE001
+        print(json.dumps({'error': 'the rules with a gateway could not be read: %r' % error}))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv))
