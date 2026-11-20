@@ -98,16 +98,18 @@ check('in force, and a table on the wrong side said beside it', f.gwState({}, { 
 check('a state or a problem not known: as pf not read, and left out', f.gwState({}, { state: 'new', problems: ['new'] }),
     '<span class="text-muted">pf\'s rules could not be read</span>');
 check('each state its words',
-    ['no_route', 'not_loaded', 'off', 'not_pass', 'both_families', 'family', 'table_off', 'older'].map((s) =>
+    ['no_route', 'not_loaded', 'off', 'not_pass', 'family', 'table_off', 'older'].map((s) =>
         f.gwState({}, { state: s, problems: [] }).replace(/<[^>]*>/g, '')),
     ['loaded without its gateway: its connections take the main route',
         'not in pf: not applied yet, or its gateway is down and Firewall: Settings: Advanced skips the rules of a gateway down',
         'switched off', 'a block or reject rule: OPNsense sends nothing by a gateway on it',
-        'IPv4 and IPv6 in one rule: a gateway is of one family, so OPNsense sends it by none',
         'a gateway of the other family: OPNsense loads the rule switched off', 'the table it names is switched off',
         'an older rule, not checked against pf: the migration page moves it to Firewall: Rules']);
 check('a gateway switched off', f.gwState({}, { state: 'no_route', problems: ['gateway_off'] }).split('<br/>')[1],
     '<span class="text-warning">its gateway is switched off in System: Gateways</span>');
+check('IPv4 and IPv6 in one rule, in force by the family of its gateway alone',
+    f.gwState({}, { state: 'in_force', problems: ['one_family'] }).split('<br/>'),
+    ['<span class="text-success">in force</span>', '<span class="text-warning">IPv4 and IPv6 in one rule: only the family of its gateway goes by the gateway; OPNsense loads the other half switched off, and that family goes on to the rules below</span>']);
 check('the tables, inverted and switched off',
     f.gwTables({}, { tables: [{ name: 'appcontrol_YouTube', inverted: true, enabled: true },
         { name: 'appcontrol_cat_Video', enabled: false }] }),
@@ -126,11 +128,12 @@ check('no os-xgs-npu driver: no line', line.shown, false);
 page.gwHardware({ hardware: { driver: 'octep', follows: true, rt: 5, kept: 0 } });
 check('a driver that keeps the gateway of a rule in hardware: said, with its counts',
     [line.shown, line.said, line.classes.includes('text-warning')],
-    [true, 'In hardware a connection keeps the gateway of its rule: 5 made so since the driver was loaded · 0 left to the host',
+    [true, 'In hardware a connection keeps the gateway of its rule: 5 connections made with the next hop of a rule (route-to or reply-to, any rule) since the driver was loaded · 0 times one was left to the host',
         false]);
 page.gwHardware({ hardware: { driver: 'npuep', follows: false } });
 check('a driver that does not: warned', [line.shown, line.classes.includes('text-warning'),
-    line.said.startsWith('The driver loaded takes a connection in hardware by the main route')], [true, true, true]);
+    line.said], [true, true,
+    'The driver loaded takes a connection in hardware by the main route, whatever the gateway of its rule: these rules need an os-xgs-npu whose driver keeps the gateway of a rule in hardware (#1184).']);
 page.gwHardware({ error: 'No answer could be read.' });
 check('no answer: no line', line.shown, false);
 

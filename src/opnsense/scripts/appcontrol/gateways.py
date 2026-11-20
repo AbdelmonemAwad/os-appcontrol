@@ -24,9 +24,13 @@ Gateway field), and the plugin's tables are aliases a rule names like any other.
   dev.npuep.0.flow.rt and rt_kept on the XGS 136. A driver loaded without them takes a connection
   in hardware by the main route, whatever its rule's gateway.
 
-What a rule cannot do is OPNsense's own word (FilterRule::parseFilterRules(), 26.7): a block or a
-reject rule loses its gateway; a rule whose family is not its gateway's is loaded switched off - so
-one for IPv4 and IPv6 at once is never sent by a gateway, which has one family.
+What a rule cannot do is OPNsense's own word (26.7): a block or a reject rule loses its gateway
+(FilterRule::parseFilterRules()); a rule whose family is not its gateway's is loaded switched off. A
+rule for IPv4 and IPv6 at once is first made one rule of each family (Rule::reader()), and then the
+half whose family is not its gateway's is loaded switched off: only the gateway's family goes by it,
+and the other goes on to the rules below. The family is checked only for a gateway in the firewall's
+list of gateways: one switched off, or one without an address, is not there (Plugin::setGateways()),
+and its rule is loaded without route-to whatever its family - pf's rules say so.
 
 This file is the same in os-useridentity and os-appcontrol but for the three names below.
 
@@ -182,8 +186,11 @@ def judge(rule, tables, known):
     if rule['action'] != 'pass':
         return 'not_pass', problems
     if rule['family'] not in FAMILIES:
-        return 'both_families', problems
-    if gateway and gateway['family'] in FAMILIES and gateway['family'] != rule['family']:
+        # made one rule of each family first: the half of the gateway's family is loaded with it, the
+        # other switched off - whether the first is in force is pf's to say
+        problems.append('one_family')
+    elif gateway and not gateway['off'] and gateway['family'] in FAMILIES and gateway['family'] != rule['family']:
+        # a gateway switched off is not in the firewall's list: no family checked, pf says no route
         return 'family', problems
     if not any(t['enabled'] for t in tables):
         return 'table_off', problems

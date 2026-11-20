@@ -129,9 +129,8 @@ class ServiceController extends ApiControllerBase
      */
     public function searchGatewaysAction()
     {
-        $states = ['in_force', 'no_route', 'not_loaded', 'unknown', 'off', 'not_pass', 'both_families', 'family',
-            'table_off', 'older'];
-        $problems = ['side', 'gateway_off'];
+        $states = ['in_force', 'no_route', 'not_loaded', 'unknown', 'off', 'not_pass', 'family', 'table_off', 'older'];
+        $problems = ['side', 'gateway_off', 'one_family'];
         $rows = [];
         foreach (($this->json('gateways')['rules'] ?? []) as $rule) {
             if (!is_array($rule)) {

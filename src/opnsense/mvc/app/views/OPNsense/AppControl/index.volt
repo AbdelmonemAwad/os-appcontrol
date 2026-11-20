@@ -542,14 +542,14 @@
             'unknown': ["{{ lang._('pf\'s rules could not be read') }}", 'text-muted'],
             'off': ["{{ lang._('switched off') }}", 'text-muted'],
             'not_pass': ["{{ lang._('a block or reject rule: OPNsense sends nothing by a gateway on it') }}", 'text-warning'],
-            'both_families': ["{{ lang._('IPv4 and IPv6 in one rule: a gateway is of one family, so OPNsense sends it by none') }}", 'text-warning'],
             'family': ["{{ lang._('a gateway of the other family: OPNsense loads the rule switched off') }}", 'text-warning'],
             'table_off': ["{{ lang._('the table it names is switched off') }}", 'text-warning'],
             'older': ["{{ lang._('an older rule, not checked against pf: the migration page moves it to Firewall: Rules') }}", 'text-muted']
         };
         const gwProblems = {
             'side': "{{ lang._('the table holds servers and is the source: there it matches connections from them, not to them') }}",
-            'gateway_off': "{{ lang._('its gateway is switched off in System: Gateways') }}"
+            'gateway_off': "{{ lang._('its gateway is switched off in System: Gateways') }}",
+            'one_family': "{{ lang._('IPv4 and IPv6 in one rule: only the family of its gateway goes by the gateway; OPNsense loads the other half switched off, and that family goes on to the rules below') }}"
         };
 
         function gwState(row) {
@@ -579,10 +579,10 @@
             }
             if (hw.follows) {
                 $line.text(plain("{{ lang._('In hardware a connection keeps the gateway of its rule') }}") + ': ' + count(hw.rt) + ' ' +
-                    plain("{{ lang._('made so since the driver was loaded') }}") + ' · ' + count(hw.kept) + ' ' +
-                    plain("{{ lang._('left to the host') }}")).show();
+                    plain("{{ lang._('connections made with the next hop of a rule (route-to or reply-to, any rule) since the driver was loaded') }}") + ' · ' + count(hw.kept) + ' ' +
+                    plain("{{ lang._('times one was left to the host') }}")).show();
             } else {
-                $line.addClass('text-warning').text(plain("{{ lang._('The driver loaded takes a connection in hardware by the main route, whatever the gateway of its rule: these rules need os-xgs-npu updated.') }}")).show();
+                $line.addClass('text-warning').text(plain("{{ lang._('The driver loaded takes a connection in hardware by the main route, whatever the gateway of its rule: these rules need an os-xgs-npu whose driver keeps the gateway of a rule in hardware (#1184).') }}")).show();
             }
         }
 

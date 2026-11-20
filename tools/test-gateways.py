@@ -8,7 +8,8 @@ builds its tables from the module's own PREFIX, DESCRIPTION and SIDE.
 
 What is checked: a rule of Firewall: Rules found by its uuid in pf's rules - in force with route-to,
 loaded without it, not loaded, pf not read - and its connections and counts summed over its lines; a
-rule switched off, a block rule, one for IPv4 and IPv6, a gateway or a group of the other family, a
+rule switched off, a block rule, one for IPv4 and IPv6 - its gateway's half in force, the other family
+said - a gateway or a group of the other family, one switched off whose family is not checked, a
 table switched off, a table on the wrong side, a gateway switched off, an inverted source, a table
 among other items; rules that are not this plugin's matter - no gateway, no table of its own, an
 owner's alias of the same prefix; the older rules of the filter section, judged by config.xml alone,
@@ -132,8 +133,17 @@ try:
     check('switched off', only(run(rule(U[0], enabled='0'), pf=pf_line(U[0])))['state'], 'off')
     check('a block rule: OPNsense drops its gateway', only(run(rule(U[0], action='block'), pf=pf))['state'], 'not_pass')
     check('a reject rule: the same', only(run(rule(U[0], action='reject'), pf=pf))['state'], 'not_pass')
-    check('IPv4 and IPv6 in one rule: never by a gateway', only(run(rule(U[0], ipprotocol='inet46'), pf=pf))['state'],
-          'both_families')
+    # IPv4 and IPv6 in one rule: OPNsense makes one rule of each family and loads the IPv6 half switched off,
+    # so pf holds its IPv4 line alone, with route-to (OPNsense 26.7's FilterRule, run on such a rule)
+    got = only(run(rule(U[0], ipprotocol='inet46'), pf=pf_line(U[0])))
+    check('IPv4 and IPv6 in one rule: its gateway\'s half in force, the other family said',
+          (got['state'], got['problems'], got['family']), ('in_force', ['one_family'], 'inet46'))
+    got = only(run(rule(U[0], ipprotocol='inet46', gateway='WAN_DHCP'), pf=pf_line(U[0], route=False)))
+    check('IPv4 and IPv6 in one rule, a gateway of no family known here: pf says, the other family said',
+          (got['state'], got['problems']), ('no_route', ['one_family']))
+    got = only(run(rule(U[0], ipprotocol='inet46', action='block'), pf=pf))
+    check('IPv4 and IPv6 in a block rule: no gateway at all, nothing more said', (got['state'], got['problems']),
+          ('not_pass', []))
     check('an IPv6 gateway on an IPv4 rule: switched off by OPNsense',
           only(run(rule(U[0], gateway='WAN6_GW'), pf=pf))['state'], 'family')
     check('an IPv4 gateway on an IPv6 rule: the same',
@@ -157,6 +167,9 @@ try:
     got = only(run(rule(U[0], gateway='OFF_GW'), pf=pf_line(U[0], route=False)))
     check('its gateway switched off: said, and pf has it without route-to', (got['state'], got['problems']),
           ('no_route', ['gateway_off']))
+    got = only(run(rule(U[0], gateway='OFF_GW', ipprotocol='inet6'), pf=pf_line(U[0], route=False)))
+    check('its gateway switched off and of the other family: not in the firewall\'s list, so no family checked - '
+          'loaded without route-to', (got['state'], got['problems']), ('no_route', ['gateway_off']))
     got = only(run(rule(U[0], side=OTHER), pf=pf))
     check('a table on the other side: said beside its state', (got['state'], got['problems'], got['tables'][0]['side']),
           ('in_force', ['side'], OTHER))
