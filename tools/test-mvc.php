@@ -81,6 +81,14 @@ namespace OPNsense\Core {
             self::$asked[] = $event;
             return self::$answers[$event] ?? null;
         }
+
+        public function configdpRun($event, $params = [], $detach = false)
+        {
+            foreach ($params as $param) {
+                $event .= ' ' . escapeshellarg($param);
+            }
+            return $this->configdRun($event, $detach);
+        }
     }
 
     /* config.xml's interfaces, as OPNsense's Config object gives them: name => node with its descr */
@@ -236,7 +244,8 @@ namespace {
             'state' => 'both_families'],
         ['store' => 'rules', 'id' => 'not-a-uuid', 'state' => 'off', 'interfaces' => ['opt9']],
         'not a row',
-    ], 'counts' => ['rules' => 3], 'pf' => true, 'hardware' => ['driver' => 'octep', 'follows' => true]])];
+    ], 'counts' => ['rules' => 3], 'pf' => true, 'hardware' => ['driver' => 'octep', 'follows' => true]]),
+        'appcontrol gateways \'hardware\'' => json_encode(['hardware' => ['driver' => 'octep', 'follows' => true]])];
     $grid = (new ServiceController())->searchGatewaysAction();
     $first = $grid['rows'][0];
     check(count($grid['rows']) === 3 && $grid['sort'] === 'order' &&
@@ -252,9 +261,10 @@ namespace {
     check($first['problems'] === ['side', 'one_family'] && $grid['rows'][1]['state'] === 'unknown' && $grid['rows'][1]['tables'] === [] &&
         $grid['rows'][1]['gateway_kind'] === 'group' && $grid['rows'][1]['states'] === null && $grid['rows'][2]['state'] === 'off',
         'Rules with a gateway: a state or a problem not known not passed on - both_families of before among them - one_family passed, no tables read from a text, no counts as none');
-    check((new ServiceController())->gatewaysAction() === ['counts' => ['rules' => 3], 'pf' => true,
-        'hardware' => ['driver' => 'octep', 'follows' => true]], 'the rules with a gateway: their counts and the hardware, not the rows');
-    Backend::$answers = ['appcontrol gateways' => 'not json'];
+    Backend::$asked = [];
+    check((new ServiceController())->gatewaysAction() === ['hardware' => ['driver' => 'octep', 'follows' => true]] &&
+        Backend::$asked === ['appcontrol gateways \'hardware\''], 'the rules with a gateway: the hardware alone, asked of sysctl alone');
+    Backend::$answers = ['appcontrol gateways' => 'not json', 'appcontrol gateways \'hardware\'' => 'not json'];
     check((new ServiceController())->searchGatewaysAction()['rows'] === [] &&
         (new ServiceController())->gatewaysAction() === ['error' => 'No answer could be read.'],
         'the rules with a gateway, no answer: no rows, and said');

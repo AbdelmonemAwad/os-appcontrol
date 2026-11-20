@@ -13,9 +13,12 @@ use OPNsense\Core\Backend;
 
 class ServiceController extends ApiControllerBase
 {
-    private function json($action)
+    private function json($action, $params = null)
     {
-        $result = json_decode((string)(new Backend())->configdRun('appcontrol ' . $action), true);
+        $backend = new Backend();
+        $text = $params === null ? $backend->configdRun('appcontrol ' . $action) :
+            $backend->configdpRun('appcontrol ' . $action, $params);
+        $result = json_decode((string)$text, true);
         return is_array($result) ? $result : ['error' => gettext('No answer could be read.')];
     }
 
@@ -112,14 +115,12 @@ class ServiceController extends ApiControllerBase
     }
 
     /**
-     * the rules with a gateway that name this plugin's tables (gateways.py): their counts and whether a
-     * connection in hardware keeps a rule's gateway, for the note under their grid
+     * whether a connection in hardware keeps the gateway of its rule, for the line under the grid of the
+     * rules with a gateway: gateways.py asked for the hardware alone, sysctl, not config.xml or pf's rules
      */
     public function gatewaysAction()
     {
-        $answer = $this->json('gateways');
-        unset($answer['rules']);
-        return $answer;
+        return $this->json('gateways', ['hardware']);
     }
 
     /**

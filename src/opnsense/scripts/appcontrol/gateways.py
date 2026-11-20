@@ -43,8 +43,10 @@ holds is not loaded, and is listed last. An interface is named as OPNsense's pag
 
 This file is the same in os-useridentity and os-appcontrol but for the three names below.
 
-    gateways.py    print {rules, counts, pf, hardware} as JSON; read only, exits 0 whatever it
-                   could not read
+    gateways.py            print {rules, counts, pf, hardware} as JSON; read only, exits 0 whatever
+                           it could not read
+    gateways.py hardware   print {hardware} alone, from sysctl - the line under the grid, which needs
+                           neither config.xml nor pf's rules
 """
 
 import json
@@ -364,7 +366,10 @@ def read_sysctl(sysctl=SYSCTL):
 
 def main(argv):
     try:
-        print(json.dumps(report(rules_text=read_rules(), sysctl_text=read_sysctl())))
+        if argv[1:] == ['hardware']:
+            print(json.dumps({'hardware': hardware(read_sysctl())}))
+        else:
+            print(json.dumps(report(rules_text=read_rules(), sysctl_text=read_sysctl())))
     except Exception as error:                                           # noqa: BLE001
         print(json.dumps({'error': 'the rules with a gateway could not be read: %r' % error}))
     return 0

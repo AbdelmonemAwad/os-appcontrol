@@ -18,7 +18,7 @@ group by its sequence, one interface, an interface config.xml does not hold, and
 after those of Firewall: Rules at each - and the interfaces named as OPNsense's pages name them; the
 counts; the drivers' counts of a rule's gateway
 in hardware, a driver without them and none; the programs' answers and failures; and the script run
-whole, printing JSON and exiting 0 with nothing to read.
+whole, printing JSON and exiting 0 with nothing to read, and asked for the hardware alone.
 
     python3 tools/test-gateways.py
 """
@@ -281,6 +281,10 @@ try:
     done = subprocess.run([sys.executable, '-B', SCRIPT], capture_output=True, text=True, timeout=60)
     answer = json.loads(done.stdout) if done.stdout.strip().startswith('{') else None
     check('the script run whole: JSON, exit 0', (done.returncode, isinstance(answer, dict) and 'rules' in answer), (0, True))
+    done = subprocess.run([sys.executable, '-B', SCRIPT, 'hardware'], capture_output=True, text=True, timeout=60)
+    answer = json.loads(done.stdout) if done.stdout.strip().startswith('{') else None
+    check('the script asked for the hardware alone: that, without the rules, exit 0',
+          (done.returncode, sorted(answer) if isinstance(answer, dict) else answer), (0, ['hardware']))
 finally:
     shutil.rmtree(TMP, ignore_errors=True)
 
