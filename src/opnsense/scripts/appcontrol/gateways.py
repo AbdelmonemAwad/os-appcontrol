@@ -13,7 +13,8 @@ Gateway field), and the plugin's tables are aliases a rule names like any other.
 - config.xml, with ElementTree: the rules of Firewall: Rules (OPNsense/Firewall/Filter/rules/rule)
   and the older ones of the filter section, which OPNsense 26.7 still loads
   (filter_core_rules_user()) and moves to Firewall: Rules through its migration page; the gateways,
-  for their family; and this plugin's aliases, named PREFIX and described DESCRIPTION.
+  for their family; this plugin's aliases, named PREFIX and described DESCRIPTION; and the
+  interfaces and interface groups, for their names and for the rules' order.
 - pf's rules as loaded, `pfctl -v -s rules`: a rule of Firewall: Rules carries its uuid as its label
   (FilterRuleField::serialize()), so its lines are found by it - with route-to when OPNsense knew
   its gateway - with the connections it holds now (States) and its counts since the rules were last
@@ -31,6 +32,14 @@ half whose family is not its gateway's is loaded switched off: only the gateway'
 and the other goes on to the rules below. The family is checked only for a gateway in the firewall's
 list of gateways: one switched off, or one without an address, is not there (Plugin::setGateways()),
 and its rule is loaded without route-to whatever its family - pf's rules say so.
+
+The rules are listed in pf's order, the first that matches deciding: OPNsense gives each a priority
+(FilterRuleField::getPriority(), filter_core_rules_user()) - a rule on several interfaces, or on all
+but one, before a rule on an interface group, by the group's sequence, before a rule on one
+interface - and at the same priority the rules of Firewall: Rules, by their sequence, come before
+the older ones (plugins_firewall() runs first). A rule of Firewall: Rules on no interface config.xml
+holds is not loaded, and is listed last. An interface is named as OPNsense's pages name it
+(convert_friendly_interface_to_friendly_descr()): its description, else its key in capitals.
 
 This file is the same in os-useridentity and os-appcontrol but for the three names below.
 
@@ -64,6 +73,11 @@ ROUTE = re.compile(r'\broute-to\b')
 COUNTS = re.compile(r'\bPackets:\s*(\d+)\s+Bytes:\s*(\d+)\s+States:\s*(\d+)')
 UUID = re.compile(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')
 FAMILIES = ('inet', 'inet6')
+# pf's place for a rule (FilterRuleField::getPriority()): several interfaces, a group, one, none known
+FLOATING, GROUP, ONE, NOT_LOADED = 200000, 300000, 400000, 600000
+# interfaces OPNsense names by itself, before config.xml's (convert_friendly_interface_to_friendly_descr())
+NAMED = {'l2tp': 'L2TP', 'pptp': 'PPTP', 'pppoe': 'PPPoE', 'openvpn': 'OpenVPN', 'enc0': 'IPsec', 'ipsec': 'IPsec',
+         'IPsec': 'IPsec'}
 
 
 def _text(node, tag, default=''):
@@ -114,8 +128,49 @@ def _sequence(node):
     return int(text) if text.isdigit() else 0
 
 
+def interfaces(root):
+    """{'names': {key: as OPNsense names it}, 'groups': {keys of groups}, 'sequence': {group: its
+    sequence}} - config.xml's interfaces, an interface group among them with its type group, and
+    Firewall: Groups (ifgroups/ifgroupentry)."""
+    names, groups = {}, set()
+    section = root.find('interfaces')
+    for node in (list(section) if section is not None else []):
+        names[node.tag] = _text(node, 'descr') or node.tag.upper()
+        if _text(node, 'type') == 'group':
+            groups.add(node.tag)
+    sequence = {}
+    for node in root.findall('ifgroups/ifgroupentry'):
+        name = _text(node, 'ifname')
+        if name:
+            sequence[name] = _sequence(node)
+    return {'names': names, 'groups': groups, 'sequence': sequence}
+
+
+def priority(rule, where):
+    """pf's place for a rule: FilterRuleField::getPriority() for one of Firewall: Rules, the place
+    filter_core_rules_user() gives an older one."""
+    faces = rule['interfaces']
+    if rule['store'] == 'rules':
+        if faces and not any(face in where['names'] for face in faces):
+            return NOT_LOADED
+        if len(faces) != 1 or rule['interface_not']:
+            return FLOATING
+        if faces[0] in where['groups']:
+            return GROUP + where['sequence'].get(faces[0], 0)
+        return ONE
+    if rule['floating']:
+        return FLOATING
+    if len(faces) == 1 and faces[0] in where['sequence']:
+        return GROUP + where['sequence'][faces[0]]
+    return ONE
+
+
+def named_interface(key, where):
+    return NAMED.get(key) or where['names'].get(key) or key
+
+
 def new_rules(root):
-    """Firewall: Rules' rules that have a gateway, in their order."""
+    """Firewall: Rules' rules that have a gateway, by their sequence."""
     out = []
     nodes = sorted(root.findall('OPNsense/Firewall/Filter/rules/rule'), key=_sequence)
     for node in nodes:
@@ -125,6 +180,7 @@ def new_rules(root):
         out.append({
             'store': 'rules', 'id': node.get('uuid') or '', 'enabled': _text(node, 'enabled', '1') == '1',
             'action': _text(node, 'action', 'pass') or 'pass', 'interfaces': _items(_text(node, 'interface')),
+            'interface_not': _text(node, 'interfacenot', '0') == '1', 'floating': False,
             'direction': _text(node, 'direction', 'in') or 'in', 'family': _text(node, 'ipprotocol', 'inet') or 'inet',
             'source': _items(_text(node, 'source_net')) or ['any'], 'source_not': _text(node, 'source_not', '0') == '1',
             'destination': _items(_text(node, 'destination_net')) or ['any'],
@@ -144,7 +200,7 @@ def _legacy_side(node):
 
 
 def old_rules(root):
-    """The filter section's older rules that have a gateway, in their order. One is switched off when
+    """The filter section's older rules that have a gateway, in their place. One is switched off when
     its disabled holds anything but 0, as OPNsense's rule parser takes it."""
     out = []
     for index, node in enumerate(root.findall('filter/rule')):
@@ -156,6 +212,7 @@ def old_rules(root):
         out.append({
             'store': 'filter', 'id': str(index), 'enabled': _text(node, 'disabled') in ('', '0'),
             'action': _text(node, 'type', 'pass') or 'pass', 'interfaces': _items(_text(node, 'interface')),
+            'interface_not': False, 'floating': node.find('floating') is not None,
             'direction': _text(node, 'direction', 'in') or 'in', 'family': _text(node, 'ipprotocol', 'inet') or 'inet',
             'source': source, 'source_not': source_not, 'destination': destination,
             'destination_not': destination_not, 'gateway': gateway, 'description': _text(node, 'descr'),
@@ -253,8 +310,10 @@ def report(config=CONFIG, rules_text=None, sysctl_text=None):
         return out
     mine = ours(root)
     known = gateways(root)
+    where = interfaces(root)
     pf = loaded(rules_text) if rules_text is not None else None
-    for rule in new_rules(root) + old_rules(root):
+    # pf's order: by priority, then Firewall: Rules' before the older ones; sorted() keeps each store's own order
+    for rule in sorted(new_rules(root) + old_rules(root), key=lambda r: (priority(r, where), r['store'] != 'rules')):
         tables = named(rule, mine)
         if not tables:
             continue
@@ -272,7 +331,8 @@ def report(config=CONFIG, rules_text=None, sysctl_text=None):
         gateway = known.get(rule['gateway']) or {}
         out['rules'].append({
             'store': rule['store'], 'id': rule['id'], 'description': rule['description'],
-            'interfaces': rule['interfaces'], 'direction': rule['direction'], 'family': rule['family'],
+            'interfaces': rule['interfaces'], 'interface_names': [named_interface(i, where) for i in rule['interfaces']],
+            'direction': rule['direction'], 'family': rule['family'],
             'gateway': rule['gateway'], 'gateway_kind': gateway.get('kind', ''), 'tables': tables,
             'state': state, 'problems': problems, 'href': href(rule),
             'states': found['states'] if found else None, 'packets': found['packets'] if found else None,

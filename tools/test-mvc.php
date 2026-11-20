@@ -228,24 +228,24 @@ namespace {
     /* the rules with a gateway (gateways.py) */
     $u = '11111111-1111-4111-8111-111111111110';
     Backend::$answers = ['appcontrol gateways' => json_encode(['rules' => [
-        ['store' => 'rules', 'id' => $u, 'description' => 'by WAN2', 'interfaces' => ['lan', 'opt2'], 'family' => 'inet',
+        ['store' => 'rules', 'id' => $u, 'description' => 'by WAN2', 'interfaces' => ['lan', 'opt2'], 'interface_names' => ['LAN', 'GUEST'], 'family' => 'inet',
             'gateway' => 'WAN2_GW', 'gateway_kind' => 'gateway', 'tables' => [['name' => 'appcontrol_YouTube', 'side' => 'source',
             'inverted' => true, 'enabled' => true], ['name' => 'appcontrol_cat_Video', 'side' => 'destination', 'enabled' => false]],
             'state' => 'in_force', 'problems' => ['side', 'one_family', 'new'], 'states' => 3, 'packets' => 10, 'bytes' => 900],
         ['store' => 'filter', 'id' => '4', 'gateway' => 'GROUP', 'gateway_kind' => 'group', 'tables' => 'not a list',
             'state' => 'both_families'],
-        ['store' => 'rules', 'id' => 'not-a-uuid', 'state' => 'off'],
+        ['store' => 'rules', 'id' => 'not-a-uuid', 'state' => 'off', 'interfaces' => ['opt9']],
         'not a row',
     ], 'counts' => ['rules' => 3], 'pf' => true, 'hardware' => ['driver' => 'octep', 'follows' => true]])];
     $grid = (new ServiceController())->searchGatewaysAction();
     $first = $grid['rows'][0];
     check(count($grid['rows']) === 3 && $grid['sort'] === 'order' &&
         $grid['fields'] === ['description', 'interfaces', 'gateway', 'names'],
-        'Rules with a gateway: one row each, a row not an object left out, in gateways.py\'s order');
-    check($first['interfaces'] === 'lan, opt2' && $first['names'] === 'appcontrol_YouTube, appcontrol_cat_Video' && $first['tables'][0]['inverted'] === true &&
+        'Rules with a gateway: one row each, a row not an object left out, in gateways.py\'s order - pf\'s');
+    check($first['interfaces'] === 'LAN, GUEST' && $grid['rows'][2]['interfaces'] === 'opt9' && $first['names'] === 'appcontrol_YouTube, appcontrol_cat_Video' && $first['tables'][0]['inverted'] === true &&
         $first['tables'][1] === ['name' => 'appcontrol_cat_Video', 'side' => 'destination', 'inverted' => false, 'enabled' => false] &&
         [$first['states'], $first['packets'], $first['bytes']] === [3, 10, 900],
-        'Rules with a gateway: its interfaces and tables said, its counts');
+        'Rules with a gateway: its interfaces by their names - their keys when gateways.py gave none - and tables said, its counts');
     check($first['href'] === '/ui/firewall/filter#' . $u && $grid['rows'][1]['href'] === '/ui/firewall/migration' &&
         $grid['rows'][2]['href'] === '/ui/firewall/migration',
         'Rules with a gateway: linked to Firewall: Rules by a uuid alone, an older rule or another id to the migration page');

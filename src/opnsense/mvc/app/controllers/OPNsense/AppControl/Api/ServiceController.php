@@ -123,7 +123,7 @@ class ServiceController extends ApiControllerBase
     }
 
     /**
-     * the grid of the rules with a gateway that name this plugin's tables, in their order: each with
+     * the grid of the rules with a gateway that name this plugin's tables, in pf's order: each with
      * the tables it names, its gateway, what pf holds of it and what keeps it from sending by its
      * gateway; the link to it on its own page
      */
@@ -154,7 +154,8 @@ class ServiceController extends ApiControllerBase
                 'id' => $id,
                 'store' => $new ? 'rules' : 'filter',
                 'description' => (string)($rule['description'] ?? ''),
-                'interfaces' => implode(', ', array_map('strval', (array)($rule['interfaces'] ?? []))),
+                /* its interfaces as OPNsense's pages name them, else their keys */
+                'interfaces' => implode(', ', array_map('strval', (array)($rule['interface_names'] ?? $rule['interfaces'] ?? []))),
                 'family' => (string)($rule['family'] ?? ''),
                 'gateway' => (string)($rule['gateway'] ?? ''),
                 'gateway_kind' => ($rule['gateway_kind'] ?? '') === 'group' ? 'group' : '',

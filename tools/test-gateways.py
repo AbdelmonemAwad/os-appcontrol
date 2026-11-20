@@ -13,7 +13,10 @@ said - a gateway or a group of the other family, one switched off whose family i
 table switched off, a table on the wrong side, a gateway switched off, an inverted source, a table
 among other items; rules that are not this plugin's matter - no gateway, no table of its own, an
 owner's alias of the same prefix; the older rules of the filter section, judged by config.xml alone,
-and how OPNsense reads their disabled; the order; the counts; the drivers' counts of a rule's gateway
+and how OPNsense reads their disabled; pf's order - several interfaces, all but one, an interface
+group by its sequence, one interface, an interface config.xml does not hold, and the older rules
+after those of Firewall: Rules at each - and the interfaces named as OPNsense's pages name them; the
+counts; the drivers' counts of a rule's gateway
 in hardware, a driver without them and none; the programs' answers and failures; and the script run
 whole, printing JSON and exiting 0 with nothing to read.
 
@@ -80,12 +83,22 @@ def rule(uuid, table=T1, side=SIDE, gateway='WAN2_GW', sequence='10', **fields):
     return '<rule uuid="%s">%s</rule>' % (uuid, ''.join('<%s>%s</%s>' % (k, v, k) for k, v in values.items()))
 
 
+# the interfaces: one described, one not, two interface groups as OPNsense 26.7 keeps them - in interfaces with
+# their type, and in Firewall: Groups with their sequence
+INTERFACES = ('<interfaces><lan><if>em1</if><descr>LAN</descr></lan><opt3><if>em3</if><descr>GUEST</descr></opt3>'
+              '<opt4><if>em4</if></opt4><Staff><type>group</type><virtual>1</virtual><descr>Staff</descr></Staff>'
+              '<Guests><type>group</type><virtual>1</virtual></Guests></interfaces>'
+              '<ifgroups><ifgroupentry uuid="i1"><ifname>Staff</ifname><members>lan</members><sequence>5</sequence>'
+              '</ifgroupentry><ifgroupentry uuid="i2"><ifname>Guests</ifname><members>opt3</members><sequence>2</sequence>'
+              '</ifgroupentry></ifgroups>')
+
+
 def write(rules='', legacy='', aliases=ALIASES):
     path = os.path.join(TMP, 'config.xml')
     with open(path, 'w') as handle:
-        handle.write('<?xml version="1.0"?><opnsense>%s<OPNsense><Firewall><Alias><aliases>%s</aliases></Alias>'
+        handle.write('<?xml version="1.0"?><opnsense>%s%s<OPNsense><Firewall><Alias><aliases>%s</aliases></Alias>'
                      '<Filter><rules>%s</rules></Filter></Firewall></OPNsense>%s<filter>%s</filter></opnsense>'
-                     % (OLD_GATEWAYS, aliases, rules, GATEWAYS, legacy))
+                     % (INTERFACES, OLD_GATEWAYS, aliases, rules, GATEWAYS, legacy))
     return path
 
 
@@ -115,8 +128,9 @@ try:
           'a rule without a label between them not counted',
           (got['states'], got['packets'], got['bytes']), (3, 15, 1500))
     check('in force: what the page is given of it', {k: got[k] for k in ('store', 'id', 'description', 'interfaces',
-          'direction', 'family', 'gateway', 'gateway_kind', 'problems', 'href')},
-          {'store': 'rules', 'id': U[0], 'description': 'rule 0', 'interfaces': ['lan'], 'direction': 'in',
+          'interface_names', 'direction', 'family', 'gateway', 'gateway_kind', 'problems', 'href')},
+          {'store': 'rules', 'id': U[0], 'description': 'rule 0', 'interfaces': ['lan'], 'interface_names': ['LAN'],
+           'direction': 'in',
            'family': 'inet', 'gateway': 'WAN2_GW', 'gateway_kind': 'gateway', 'problems': [],
            'href': '/ui/firewall/filter#' + U[0]})
     check('in force: the table it names, on its own side', got['tables'],
@@ -208,10 +222,26 @@ try:
     # order and counts
     got = run(rule(U[5], sequence='20') + rule(U[6], sequence='10', enabled='0') + rule(U[7], sequence='5', side=OTHER),
               legacy, pf=pf_line(U[5]) + pf_line(U[7]))
-    check('Firewall: Rules\' in their order, then the older ones', [r['id'] for r in got['rules']],
+    check('one interface each: Firewall: Rules\' by their sequence, then the older ones', [r['id'] for r in got['rules']],
           [U[7], U[6], U[5], '1', '2', '3'])
     check('the counts: rules, in force, those to look at (a problem, or a state but in force or off)',
           got['counts'], {'rules': 6, 'in_force': 2, 'attention': 3})
+    # pf's order (FilterRuleField::getPriority(), filter_core_rules_user()), whatever the sequence
+    older = ''.join('<rule><type>pass</type>%s<interface>%s</interface><gateway>WAN2_GW</gateway>'
+                    '<%s><address>%s</address></%s><descr>%s</descr></rule>' % (floating, face, SIDE, T1, SIDE, what)
+                    for floating, face, what in (('<floating>yes</floating>', 'lan,opt3', 'older floating'),
+                                                 ('', 'Staff', 'older group'), ('', 'opt4', 'older one')))
+    got = run(rule(U[1], sequence='1', interface='opt4') + rule(U[2], sequence='50', interface='lan,opt3') +
+              rule(U[3], sequence='7', interface='Staff') + rule(U[4], sequence='3', interface='Guests') +
+              rule(U[5], sequence='2', interfacenot='1') + rule(U[6], sequence='0', interface='nothere'), older, pf='')
+    check('pf\'s order: several interfaces or all but one, then a group by its sequence, then one interface, '
+          'the older ones after those of Firewall: Rules at each, an interface not there last',
+          [r['id'] for r in got['rules']], [U[5], U[2], '0', U[4], U[3], '1', U[1], '2', U[6]])
+    check('the interfaces as OPNsense names them: a description, a key in capitals, a group, one not there',
+          [r['interface_names'] for r in got['rules']][1:], [['LAN', 'GUEST'], ['LAN', 'GUEST'], ['GUESTS'], ['Staff'],
+                                                            ['Staff'], ['OPT4'], ['OPT4'], ['nothere']])
+    check('the interfaces as OPNsense names them by itself', gateways.named_interface('openvpn', {'names': {}}),
+          'OpenVPN')
     check('nothing named: no rules, counts 0', run('', pf='')['counts'], {'rules': 0, 'in_force': 0, 'attention': 0})
 
     # the drivers
