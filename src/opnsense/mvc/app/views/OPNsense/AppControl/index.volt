@@ -28,9 +28,11 @@
        the difference; wide screens never need to scroll it sideways. */
     @media (min-width: 768px) {
         #grid-apps .tabulator-tableholder, #grid-categories .tabulator-tableholder,
-        #grid-unknown .tabulator-tableholder, #grid-rules .tabulator-tableholder { overflow-x: hidden; }
+        #grid-unknown .tabulator-tableholder, #grid-rules .tabulator-tableholder,
+        #grid-gateways .tabulator-tableholder { overflow-x: hidden; }
     }
     .ac-note { padding: 0 15px 10px; }
+    .ac-head { padding: 10px 15px 0; }
     .ac-apply { padding: 0 15px 15px; }
 </style>
 
@@ -278,6 +280,7 @@
 
         function refresh() {
             ajaxGet('/api/appcontrol/service/status', {}, draw);
+            ajaxGet('/api/appcontrol/service/gateways', {}, gwHardware);
         }
 
         /* The grids' rows are built by the API controller from the status script; the API escapes what
@@ -529,6 +532,86 @@
             $('#grid-rules').bootgrid('reload');
         });
 
+        /* GW-BEGIN */
+        /* The rules of Firewall: Rules with a gateway that name the plugin's tables (gateways.py): each
+           one's state in OPNsense's own terms, and what else keeps it from its gateway. */
+        const gwStates = {
+            'in_force': ["{{ lang._('in force') }}", 'text-success'],
+            'no_route': ["{{ lang._('loaded without its gateway: its connections take the main route') }}", 'text-warning'],
+            'not_loaded': ["{{ lang._('not in pf: not applied yet, or its gateway is down and Firewall: Settings: Advanced skips the rules of a gateway down') }}", 'text-warning'],
+            'unknown': ["{{ lang._('pf\'s rules could not be read') }}", 'text-muted'],
+            'off': ["{{ lang._('switched off') }}", 'text-muted'],
+            'not_pass': ["{{ lang._('a block or reject rule: OPNsense sends nothing by a gateway on it') }}", 'text-warning'],
+            'both_families': ["{{ lang._('IPv4 and IPv6 in one rule: a gateway is of one family, so OPNsense sends it by none') }}", 'text-warning'],
+            'family': ["{{ lang._('a gateway of the other family: OPNsense loads the rule switched off') }}", 'text-warning'],
+            'table_off': ["{{ lang._('the table it names is switched off') }}", 'text-warning'],
+            'older': ["{{ lang._('an older rule, not checked against pf: the migration page moves it to Firewall: Rules') }}", 'text-muted']
+        };
+        const gwProblems = {
+            'side': "{{ lang._('the table holds servers and is the source: there it matches connections from them, not to them') }}",
+            'gateway_off': "{{ lang._('its gateway is switched off in System: Gateways') }}"
+        };
+
+        function gwState(row) {
+            const said = gwStates[row.state] || gwStates.unknown;
+            const parts = ['<span class="' + said[1] + '">' + said[0] + '</span>'];
+            $.each(row.problems || [], function (i, p) {
+                if (gwProblems[p]) {
+                    parts.push('<span class="text-warning">' + gwProblems[p] + '</span>');
+                }
+            });
+            return parts.join('<br/>');
+        }
+
+        function gwTables(row) {
+            return $.map(row.tables || [], function (t) {
+                return '<code>' + (t.inverted ? '!' : '') + t.name + '</code>' +
+                    (t.enabled ? '' : ' <span class="text-muted">' + "{{ lang._('switched off') }}" + '</span>');
+            }).join(' ');
+        }
+
+        /* under the grid: whether a connection in hardware keeps the gateway of its rule */
+        function gwHardware(data) {
+            const hw = (data && data.hardware) || {};
+            const $line = $('#ac-gw-hw').removeClass('text-warning').hide();
+            if (!hw.driver) {
+                return;
+            }
+            if (hw.follows) {
+                $line.text(plain("{{ lang._('In hardware a connection keeps the gateway of its rule') }}") + ': ' + count(hw.rt) + ' ' +
+                    plain("{{ lang._('made so since the driver was loaded') }}") + ' · ' + count(hw.kept) + ' ' +
+                    plain("{{ lang._('left to the host') }}")).show();
+            } else {
+                $line.addClass('text-warning').text(plain("{{ lang._('The driver loaded takes a connection in hardware by the main route, whatever the gateway of its rule: these rules need os-xgs-npu updated.') }}")).show();
+            }
+        }
+
+
+        $('#grid-gateways').UIBootgrid({
+            search: '/api/appcontrol/service/search_gateways',
+            options: {
+                selection: false,
+                formatters: {
+                    gwRule: function (column, row) {
+                        return '<a href="' + row.href + '">' + (row.description || "{{ lang._('Rule') }}") + '</a>';
+                    },
+                    gwTables: function (column, row) {
+                        return gwTables(row);
+                    },
+                    gwGateway: function (column, row) {
+                        return row.gateway + (row.gateway_kind === 'group' ? ' <span class="text-muted">' + "{{ lang._('Group') }}" + '</span>' : '');
+                    },
+                    gwState: function (column, row) {
+                        return gwState(row);
+                    },
+                    gwNumber: function (column, row) {
+                        return count(row[column.id]);
+                    }
+                }
+            }
+        });
+        /* GW-END */
+
         /* the cards, and the grids of the tab on screen */
         $('#refreshAct').click(function () {
             refresh();
@@ -536,6 +619,7 @@
             if (tab === '#applications') {
                 $('#grid-apps').bootgrid('reload');
                 $('#grid-categories').bootgrid('reload');
+                $('#grid-gateways').bootgrid('reload');
             } else if (tab === '#rules') {
                 $('#grid-rules').bootgrid('reload');
                 rules_state();
@@ -672,6 +756,27 @@
             <span id="ac-tables"></span>.
             {{ lang._('Each table is an External alias in Firewall: Aliases, for a rule\'s source or destination: servers nDPI named, each kept until unseen for the address expiry. The table of an application chosen in Blocked applications has a block rule of this plugin\'s as well, and takes a server only when the firewall\'s own resolver gives that address for the name its connection carried.') }}
         </div>
+        <div class="xgs-head ac-head">{{ lang._('Rules with a gateway') }}</div>
+        <table id="grid-gateways" class="table table-condensed table-hover table-striped table-responsive">
+            <thead>
+                <tr>
+                    <th data-column-id="order" data-type="numeric" data-identifier="true" data-visible="false">{{ lang._('ID') }}</th>
+                    <th data-column-id="description" data-formatter="gwRule" data-type="string">{{ lang._('Rule') }}</th>
+                    <th data-column-id="interfaces" data-type="string">{{ lang._('Interface') }}</th>
+                    <th data-column-id="names" data-formatter="gwTables" data-type="string">{{ lang._('Tables') }}</th>
+                    <th data-column-id="gateway" data-formatter="gwGateway" data-type="string">{{ lang._('Gateway') }}</th>
+                    <th data-column-id="state" data-formatter="gwState" data-type="string" data-sortable="false">{{ lang._('State') }}</th>
+                    <th data-column-id="states" data-formatter="gwNumber" data-type="numeric" data-width="8em">{{ lang._('Connections') }}</th>
+                    <th data-column-id="packets" data-formatter="gwNumber" data-type="numeric" data-width="8em" data-visible="false">{{ lang._('Packets') }}</th>
+                    <th data-column-id="bytes" data-formatter="gwNumber" data-type="numeric" data-width="8em" data-visible="false">{{ lang._('Bytes') }}</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+        <div class="text-muted ac-note">
+            {{ lang._('A rule of Firewall: Rules sends an application or a category by a gateway when its table is the destination and the gateway is its Gateway: a pass rule on the interface the devices come in on, above the rule that passes that network to any. A connection keeps the gateway it began with: a server joins an application\'s table once nDPI names a connection to it, so that first connection takes the main route, and those after it, while the server is in the table, the rule\'s gateway. Nothing is cut for a rule with a gateway. A server that several applications share is sent by the gateway for all of them.') }}
+        </div>
+        <div id="ac-gw-hw" class="text-muted ac-note" style="display: none;"></div>
     </div>
     <div id="rules" class="tab-pane">
         <table id="grid-rules" class="table table-condensed table-hover table-striped table-responsive" data-editDialog="DialogRule" data-editAlert="ruleChangeMessage">

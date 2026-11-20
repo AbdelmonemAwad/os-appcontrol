@@ -71,9 +71,12 @@ jobs:
         run: python3 tools/test-cut.py
 
       # The owner's rules with a gateway that name the plugin's tables: config.xml's two kinds of rules,
-      # pfctl -v -s rules as FreeBSD writes it, the os-xgs-npu drivers' counts of a rule's gateway.
+      # pfctl -v -s rules as FreeBSD writes it, the os-xgs-npu drivers' counts of a rule's gateway; and
+      # the page's script for them, under node.
       - name: The rules with a gateway
-        run: python3 tools/test-gateways.py
+        run: |
+          python3 tools/test-gateways.py
+          node tools/test-gateways-page.js
 
       # The block rules the plugin registers, with stand-ins for OPNsense's Firewall Plugin and Alias model.
       - name: The block rules of the applications blocked
