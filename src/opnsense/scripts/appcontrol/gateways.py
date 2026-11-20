@@ -20,10 +20,12 @@ Gateway field), and the plugin's tables are aliases a rule names like any other.
   its gateway - with the connections it holds now (States) and its counts since the rules were last
   loaded. An older rule's label is OPNsense's hash of its whole entry (Util::calcRuleHash()), not
   made again here: such a rule is judged by config.xml alone.
-- sysctl, the os-xgs-npu drivers' count of the connections made in hardware with a rule's gateway
-  (os-xgs-npu #1184): dev.octep.0.dp.flow_rt and flow_rt_kept on the XGS 3300,
-  dev.npuep.0.flow.rt and rt_kept on the XGS 136. A driver loaded without them takes a connection
-  in hardware by the main route, whatever its rule's gateway.
+- sysctl, the os-xgs-npu drivers' counts since os-xgs-npu #1184 (dev.octep.0.dp.flow_rt and
+  flow_rt_kept on the XGS 3300, dev.npuep.0.flow.rt and rt_kept on the XGS 136): the connections
+  made in hardware with the next hop of a rule - route-to or reply-to, of any rule, not these alone -
+  and the times one was left to the host, an attempt each. A driver loaded without them takes a
+  connection in hardware by the main route, whatever its rule's gateway. The nodes are read here
+  directly, read only: a driver that renamed them would read as one without them.
 
 What a rule cannot do is OPNsense's own word (26.7): a block or a reject rule loses its gateway
 (FilterRule::parseFilterRules()); a rule whose family is not its gateway's is loaded switched off. A
@@ -64,7 +66,7 @@ CONFIG = '/conf/config.xml'
 PFCTL = '/sbin/pfctl'
 SYSCTL = '/sbin/sysctl'
 DRIVERS = (
-    # driver, its node, the count of connections made with a rule's gateway, of those left to the host
+    # driver, its node, the count of connections made with a rule's next hop, of the times one was left to the host
     ('octep', 'dev.octep.0.dp.', 'flow_rt', 'flow_rt_kept'),
     ('npuep', 'dev.npuep.0.flow.', 'rt', 'rt_kept'),
 )
