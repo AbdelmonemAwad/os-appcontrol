@@ -1,6 +1,6 @@
 # Working on this
 
-A plugin, written, not released: knowing which application a connection belongs to - with the open nDPI library - and acting on it. Its first part names each connection's application and keeps the servers named in pf tables, one for every nDPI category and one for each application chosen; blocking, Suricata rules, routing by gateway and the cut in the coprocessor come later.
+A plugin, written, not released: knowing which application a connection belongs to - with the open nDPI library - and acting on it. Its first part names each connection's application and keeps the servers named in pf tables, one for every nDPI category and one for each application chosen; blocking and the cut in the coprocessor came second, the Rules tab with Suricata rules third, a rule's gateway by application fourth.
 
 It is one part of the [os-xgs-npu](https://github.com/AbdelmonemAwad/os-xgs-npu) project, and works the same way.
 

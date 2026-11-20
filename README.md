@@ -48,8 +48,13 @@ Knowing which application a connection belongs to - with the open nDPI library -
 > fixed the same day. Its checks ran away from an appliance, and it ran on the second XGS 3300, the XGS 136
 > and a plain OPNsense the same day, the 136's boot still to come: what was run is under
 > [What is tested](#what-is-tested).
+>
+> **The fourth part, written 2026-11-20, not yet run on an appliance:** a rule's gateway by application -
+> the rules of Firewall: Rules that send an application's or a category's table by a gateway, shown with
+> what pf holds of each and whether a connection in hardware keeps its rule's gateway. The plugin writes
+> no rule. What was run is under [What is tested](#what-is-tested).
 
-<p align="center"><b>Contents:</b> <a href="#what-it-does">What it does</a> &middot; <a href="#how-a-connection-is-named">How a connection is named</a> &middot; <a href="#how-an-application-is-blocked">How an application is blocked</a> &middot; <a href="#how-a-rule-of-the-rules-tab-acts">How a rule of the Rules tab acts</a> &middot; <a href="#not-yet-and-why">Not yet, and why</a> &middot; <a href="#what-is-tested">What is tested</a> &middot; <a href="#installation">Installation</a> &middot; <a href="#updates">Updates</a> &middot; <a href="#where-it-fits">Where it fits</a> &middot; <a href="#licence">Licence</a></p>
+<p align="center"><b>Contents:</b> <a href="#what-it-does">What it does</a> &middot; <a href="#how-a-connection-is-named">How a connection is named</a> &middot; <a href="#how-an-application-is-blocked">How an application is blocked</a> &middot; <a href="#how-a-rule-of-the-rules-tab-acts">How a rule of the Rules tab acts</a> &middot; <a href="#a-rules-gateway-by-application">A rule's gateway by application</a> &middot; <a href="#not-yet-and-why">Not yet, and why</a> &middot; <a href="#what-is-tested">What is tested</a> &middot; <a href="#installation">Installation</a> &middot; <a href="#updates">Updates</a> &middot; <a href="#where-it-fits">Where it fits</a> &middot; <a href="#licence">Licence</a></p>
 
 ## What it does
 
@@ -368,6 +373,46 @@ rule:
   the package's removal alike - also when only its installed copy in `opnsense.rules/` is left, a reload
   having failed before; classifying off takes it away at Apply.
 
+## A rule's gateway by application
+
+The plan's fourth part, top-07, with os-useridentity's third: an application, or a category, sent by a
+gateway of its own - OPNsense's policy routing, a rule of Firewall: Rules with a Gateway. The plugin
+writes no such rule: its tables are aliases, and a rule names them like any other.
+
+- **the rule** - Firewall: Rules, a pass rule on the interface the devices come in on, with the
+  application's table (`appcontrol_YouTube`) or a category's (`appcontrol_cat_Video`) as its
+  destination and the gateway, or a gateway group, as its Gateway; above the rule that passes that
+  network to any, since the first rule that matches decides. Its family is its gateway's: OPNsense
+  loads a rule switched off when they differ, so one rule for IPv4 and IPv6 is sent by no gateway.
+- **a connection keeps the gateway it began with** - pf keeps a rule's gateway in the connection's
+  state, and a connection cannot move to another way out: its address after NAT would change. A server
+  joins an application's table once nDPI names a connection to it, after that connection's first
+  packets: so that first connection takes the main route, and those after it, while the server is in
+  the table - its expiry, an hour unseen by default - take the rule's gateway. Nothing is cut for a
+  rule with a gateway: a cut would not move what the first packets already sent, the server's name
+  among them. A server that several applications share is in the table of each one nDPI named on it,
+  and is sent by the gateway for all of them.
+- **in hardware** - where os-xgs-npu offloads a connection, its driver keeps the rule's gateway since
+  os-xgs-npu #1184, measured there on the second XGS 3300 on 2026-11-17 (2.38 GB by the rule's gateway,
+  none by the main route) and not on the XGS 136. A driver before it takes a connection in hardware by
+  the main route, whatever its rule: the page says which is loaded.
+- **the page** - Applications ends with *Rules with a gateway*: each rule of Firewall: Rules, and each
+  older rule of config.xml's filter section, that has a Gateway and names a table of the plugin's - its
+  interfaces, its tables, its gateway, and its state in OPNsense's own terms: in force (pf holds it with
+  route-to, found by the rule's uuid, its label in pf), loaded without its gateway (OPNsense did not know
+  the gateway or it had no address: its connections take the main route), not in pf (not applied yet,
+  or its gateway down while Firewall: Settings: Advanced skips the rules of a gateway down), switched
+  off, a block or reject rule (no gateway on it), IPv4 and IPv6 in one rule, a gateway of the other
+  family, its table switched off; beside it, a table in the source - where it matches connections from
+  the servers, not to them - and a gateway switched off. Each rule's connections now, and its packets
+  and bytes since the rules were loaded, from pf's counters; under the grid, whether a connection in
+  hardware keeps its rule's gateway, with the driver's counts. An older rule's label in pf is OPNsense's
+  hash of its whole entry, not made again here: it is judged by config.xml alone, and OPNsense's
+  migration page moves it to Firewall: Rules.
+- **read only** - `gateways.py` (configd `appcontrol gateways`) reads config.xml, `pfctl -v -s rules` and
+  `sysctl -i` for the drivers' counts, and changes nothing. It is the same file in os-appcontrol and
+  os-useridentity but for each plugin's names.
+
 ## Not yet, and why
 
 - **the page in a browser, an address expiring, beyond 1 Gbit/s** - the plugin has run on the second
@@ -470,7 +515,11 @@ rule:
 - **packets, not connections** - what the rules stopped is pf's count of packets, since the rules were
   last loaded: one try of a connection is several. The rule drops; a client is not told, and waits for
   its own timeout.
-- **routing by gateway** - phase 4.
+- **a rule's gateway by application, on an appliance** - not measured yet: the fourth part has run on
+  no appliance, and os-xgs-npu's driver that keeps a rule's gateway in hardware was measured on the
+  second XGS 3300 alone.
+- **the first connection to a server** - it takes the main route: its server joins the table only once
+  nDPI has named it ([above](#a-rules-gateway-by-application)).
 - **at line rate** - the service reads at most 2,000,000 packets an interface in a window - the rest
   waits - and follows at most 100,000 connections begun in one window, keeping 32 MiB of their packets;
   the page says how many windows were cut short. Its cost was measured at 941 Mbit/s (below); the rate
@@ -916,6 +965,32 @@ makes, each box put back as found after it:
 
 Not run: an interface group as a source (point 12) - no OpenVPN or WireGuard instance on the lab's boxes to
 group; the XGS 136's boot, which follows; and its page in a browser (the pictures, taken with the others).
+
+On 2026-11-20, from the branch of the fourth part, away from an appliance - its checks, run under Python
+3.14, PHP 8.5 and node 24:
+
+- **the rules with a gateway** - `tools/test-gateways.py`, 42 checks, os-useridentity's own test on this
+  plugin's names, on config.xml written there, `pfctl -v -s rules` and sysctl's lines as FreeBSD writes
+  them, and stand-in pfctl and sysctl programs: a rule of Firewall: Rules found in pf by its uuid - in
+  force with route-to, loaded without it, not loaded, pf not read - its lines' connections and counts
+  summed and a rule without a label between them not counted; a rule switched off, a block and a reject
+  rule, IPv4 and IPv6 in one rule, a gateway and a group of the other family, a gateway of the older
+  gateways section and one config.xml does not hold, a table switched off, a table on the other side, a
+  gateway switched off, an inverted table, a table among other items; rules that are not the plugin's
+  matter left out; the older rules of the filter section, judged by config.xml alone; the order and the
+  counts; the drivers' counts of a rule's gateway on the XGS 3300 and the XGS 136, a driver without them
+  and none; the programs' answers and failures, and the script run whole, printing JSON and exiting 0;
+- **the page's script for them** - `tools/test-gateways-page.js`, 13 checks under node: each state and
+  problem in its words, the tables, the rule linked, a group said, and the line under the grid - a
+  driver that keeps a rule's gateway with its counts, one that does not warned, none silent;
+- **the page's API** - `tools/test-mvc.php`, 35 checks now: the grid of the rules with a gateway, each
+  rule linked to Firewall: Rules by a uuid alone, a state or a problem not known not passed on, no
+  answer; the counts and the hardware without the rows;
+- **the strings** - `tools/check-strings.py`: 23 strings new to `source.json`, 16 of them waiting for
+  their Arabic in opnsense-arabic;
+- **the rest** - the other checks as on 2026-11-20 above, each passing, and `php -l`, `py_compile` and
+  pyflakes, `sh -n`, XML and JSON, nothing private, no Arabic in the code, the copyright line, and the
+  page kit.
 
 ## Installation
 
