@@ -988,7 +988,7 @@ group; the XGS 136's boot, which follows; and its page in a browser (the picture
 On 2026-11-20, from the branch of the fourth part, away from an appliance - its checks, run under Python
 3.14, PHP 8.5 and node 24:
 
-- **the rules with a gateway** - `tools/test-gateways.py`, 50 checks, os-useridentity's own test on this
+- **the rules with a gateway** - `tools/test-gateways.py`, 51 checks, os-useridentity's own test on this
   plugin's names, on config.xml written there, `pfctl -v -s rules` and sysctl's lines as FreeBSD writes
   them, and stand-in pfctl and sysctl programs: a rule of Firewall: Rules found in pf by its uuid - in
   force with route-to, loaded without it, not loaded, pf not read - its lines' connections and counts

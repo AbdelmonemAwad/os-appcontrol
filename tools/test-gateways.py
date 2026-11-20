@@ -281,6 +281,10 @@ try:
     done = subprocess.run([sys.executable, '-B', SCRIPT], capture_output=True, text=True, timeout=60)
     answer = json.loads(done.stdout) if done.stdout.strip().startswith('{') else None
     check('the script run whole: JSON, exit 0', (done.returncode, isinstance(answer, dict) and 'rules' in answer), (0, True))
+    done = subprocess.run([sys.executable, '-B', SCRIPT, ''], capture_output=True, text=True, timeout=60)
+    answer = json.loads(done.stdout) if done.stdout.strip().startswith('{') else None
+    check('the script given an empty parameter, as configd gives one when asked for none: the whole report',
+          (done.returncode, isinstance(answer, dict) and 'rules' in answer), (0, True))
     done = subprocess.run([sys.executable, '-B', SCRIPT, 'hardware'], capture_output=True, text=True, timeout=60)
     answer = json.loads(done.stdout) if done.stdout.strip().startswith('{') else None
     check('the script asked for the hardware alone: that, without the rules, exit 0',
