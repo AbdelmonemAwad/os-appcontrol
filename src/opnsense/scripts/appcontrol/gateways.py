@@ -85,8 +85,10 @@ def ours(root):
 
 def gateways(root):
     """{name: {'family', 'off', 'kind'}} of System: Gateways - each gateway (OPNsense/Gateways, and the
-    older gateways section), and each group, whose family is its first known member's. A gateway made
-    by an interface itself (WAN_DHCP, for one) is not in config.xml until edited: not known here."""
+    older gateways section), and each group (gateways/gateway_group), whose family is its first known
+    member's: its tiers in item, item2 to item5, names separated by commas as OPNsense 26.7 saves them,
+    or one name|tier|address an item as before. A gateway made by an interface itself (WAN_DHCP, for
+    one) is not in config.xml until edited: not known here."""
     out = {}
     for node in root.findall('OPNsense/Gateways/gateway_item') + root.findall('gateways/gateway_item'):
         name = _text(node, 'name')
@@ -95,7 +97,8 @@ def gateways(root):
                          'kind': 'gateway'}
     for node in root.findall('gateways/gateway_group'):
         name = _text(node, 'name')
-        members = [(item.text or '').split('|')[0].strip() for item in node.findall('item')]
+        members = [part.split('|')[0].strip() for tag in ('item', 'item2', 'item3', 'item4', 'item5')
+                   for item in node.findall(tag) for part in (item.text or '').split(',')]
         family = next((out[m]['family'] for m in members if m in out and out[m]['family']), '')
         if name and name not in out:
             out[name] = {'family': family, 'off': False, 'kind': 'group'}

@@ -64,7 +64,9 @@ GATEWAYS = ('<OPNsense><Gateways><gateway_item uuid="g1"><disabled>0</disabled><
             '<ipprotocol>inet</ipprotocol></gateway_item></Gateways></OPNsense>')
 OLD_GATEWAYS = ('<gateways><gateway_item><name>OLD_GW</name><ipprotocol>inet</ipprotocol></gateway_item>'
                 '<gateway_group><name>GROUP6</name><item>WAN6_GW|1|address</item></gateway_group>'
-                '<gateway_group><name>GROUP4</name><item>NONE|1|address</item><item>WAN2_GW|2|address</item></gateway_group></gateways>')
+                '<gateway_group><name>GROUP4</name><item>NONE|1|address</item><item>WAN2_GW|2|address</item></gateway_group>'
+                '<gateway_group><name>GROUP_NEW</name><item>NONE,OTHER</item><item2>WAN6_GW</item2><trigger>down</trigger>'
+                '</gateway_group></gateways>')
 
 
 def rule(uuid, table=T1, side=SIDE, gateway='WAN2_GW', sequence='10', **fields):
@@ -142,6 +144,9 @@ try:
     got = only(run(rule(U[0], gateway='GROUP4'), pf=pf))
     check('a group whose first member is not known: the next one\'s family', (got['state'], got['gateway_kind']),
           ('in_force', 'group'))
+    got = only(run(rule(U[0], gateway='GROUP_NEW'), pf=pf))
+    check('a group as OPNsense 26.7 saves it - tiers in item and item2, names separated by commas: the family of its second tier '
+          'family', (got['state'], got['gateway_kind']), ('family', 'group'))
     got = only(run(rule(U[0], gateway='OLD_GW'), pf=pf))
     check('a gateway of the older gateways section: known', (got['state'], got['gateway_kind']), ('in_force', 'gateway'))
     got = only(run(rule(U[0], gateway='WAN_DHCP'), pf=pf))

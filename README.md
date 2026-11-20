@@ -969,12 +969,12 @@ group; the XGS 136's boot, which follows; and its page in a browser (the picture
 On 2026-11-20, from the branch of the fourth part, away from an appliance - its checks, run under Python
 3.14, PHP 8.5 and node 24:
 
-- **the rules with a gateway** - `tools/test-gateways.py`, 42 checks, os-useridentity's own test on this
+- **the rules with a gateway** - `tools/test-gateways.py`, 43 checks, os-useridentity's own test on this
   plugin's names, on config.xml written there, `pfctl -v -s rules` and sysctl's lines as FreeBSD writes
   them, and stand-in pfctl and sysctl programs: a rule of Firewall: Rules found in pf by its uuid - in
   force with route-to, loaded without it, not loaded, pf not read - its lines' connections and counts
   summed and a rule without a label between them not counted; a rule switched off, a block and a reject
-  rule, IPv4 and IPv6 in one rule, a gateway and a group of the other family, a gateway of the older
+  rule, IPv4 and IPv6 in one rule, a gateway and a group of the other family - a group as OPNsense 26.7 saves it and as before - a gateway of the older
   gateways section and one config.xml does not hold, a table switched off, a table on the other side, a
   gateway switched off, an inverted table, a table among other items; rules that are not the plugin's
   matter left out; the older rules of the filter section, judged by config.xml alone; the order and the
