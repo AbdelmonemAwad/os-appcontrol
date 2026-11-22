@@ -100,7 +100,12 @@ one page:
   whether the Intrusion Detection is on, in which mode and on which interfaces, and the rules deleted that
   act until Apply (below);
 - **the cards** - applications named, connections classified, unknown, and the last error, with what
-  reading the installed nDPI's catalogue found wrong; under them, the windows cut short at a limit.
+  reading the installed nDPI's catalogue found wrong; under them, the windows cut short at a limit;
+- **the tabs** - each says in one line what it shows; what each column means is in its full help, the
+  page's own switch at the end of that line, and the columns read less often - Carried by and Guessed
+  of the applications, Protocol and JA4 of Unknown - are in the grid's column chooser. An empty grid
+  says why it is empty and what to do: classifying off, nDPI missing, the classifier stopped, or what
+  fills it.
 
 Off, the classifier stops and the plugin's aliases leave Firewall: Aliases - switched off instead where a
 rule or a setting still names one - and with them the block rules; what a cut dropped in hardware is

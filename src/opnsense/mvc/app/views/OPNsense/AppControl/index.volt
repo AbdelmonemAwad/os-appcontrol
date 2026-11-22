@@ -34,6 +34,9 @@
     .ac-note { padding: 0 15px 10px; }
     .ac-head { padding: 10px 15px 0; }
     .ac-apply { padding: 0 15px 15px; }
+    /* each tab's one line of context; the full help switch at the end of the line */
+    .ac-bar { padding: 10px 15px; }
+    .ac-bar .pull-right > * { margin-inline-start: 6px; }
 </style>
 
 <script>
@@ -230,6 +233,8 @@
                 error ? when(error.at) : (catalogue.length ? when(data.catalogue_read_at) : "{{ lang._('none') }}"),
                 lines.join(' · ')));
 
+            empty_lines(data);
+
             $('#ac-project').toggle(!!data.project);
             $('#ac-pf-alone').toggle(!data.project);
             $('#ac-missing').toggle(!data.installed);
@@ -277,6 +282,45 @@
                 count((data.tables || {}).applications) + ' ' + "{{ lang._('application tables') }}" + ' · ' +
                 count((data.tables || {}).addresses) + ' ' + "{{ lang._('addresses in pf') }}");
         }
+
+        /* EMPTY-BEGIN */
+        /* the line beside a grid that says why it is empty, shown only while it is */
+        function empty_line(target, empty, text) {
+            $(target).text(plain(text)).toggle(!!empty);
+        }
+
+        /* the same line for a grid the page edits, or one the status call does not count: decided from
+           the grid's own answer each time it loads - after an add or a delete too - and not shown when a
+           search phrase found nothing, or when the answer is not a list of rows (a call that failed) */
+        function empty_by_grid(target, text) {
+            let phrase = '';
+            return {
+                requestHandler: function (request) {
+                    phrase = request && request.searchPhrase ? String(request.searchPhrase) : '';
+                    return request;
+                },
+                responseHandler: function (response) {
+                    const rows = response && Array.isArray(response.rows) ? response.rows : null;
+                    empty_line(target, !phrase && rows !== null && !rows.length, text);
+                    return response;
+                }
+            };
+        }
+
+        /* the grids the status call counts and the page does not edit: why each is empty, the classifier's
+           state first - off, nDPI missing, not running - then what fills it */
+        function empty_lines(data) {
+            const why = !data.classify ? "{{ lang._('Classifying is off: turn on Classify connections in Settings.') }}" :
+                (!data.installed ? "{{ lang._('nDPI is not installed: package ndpi is needed.') }}" :
+                    (!data.running ? "{{ lang._('The classifier is not running: Apply in Settings starts it again.') }}" : ''));
+            empty_line('#ac-apps-empty', !(data.apps || []).length, why ||
+                "{{ lang._('No application named yet: one is listed once nDPI names a connection to it.') }}");
+            empty_line('#ac-categories-empty', !(data.categories || []).length, why ||
+                "{{ lang._('No category table yet: Apply in Settings makes one for each nDPI category.') }}");
+            empty_line('#ac-unknown-empty', !Number(data.unknown), why ||
+                "{{ lang._('Nothing listed yet: a connection nDPI does not name, guesses or names by protocol alone is listed as it is seen.') }}");
+        }
+        /* EMPTY-END */
 
         function refresh() {
             ajaxGet('/api/appcontrol/service/status', {}, draw);
@@ -411,7 +455,7 @@
             add: '/api/appcontrol/settings/add_rule/',
             del: '/api/appcontrol/settings/del_rule/',
             toggle: '/api/appcontrol/settings/toggle_rule/',
-            options: {
+            options: Object.assign(empty_by_grid('#ac-rules-empty', "{{ lang._('No rule yet: add one with the + button, then Apply.') }}"), {
                 formatters: {
                     action: function (column, row) {
                         return esc(actions[row.action_key] || row.action);
@@ -447,7 +491,7 @@
                         return parts.join(' · ');
                     }
                 }
-            }
+            })
         }).on('loaded.rs.jquery.bootgrid', function () {
             /* a rule added, changed or deleted: the line of the rules deleted since the last Apply with it */
             rules_state();
@@ -589,7 +633,7 @@
 
         $('#grid-gateways').UIBootgrid({
             search: '/api/appcontrol/service/search_gateways',
-            options: {
+            options: Object.assign(empty_by_grid('#ac-gateways-empty', "{{ lang._('No rule of Firewall: Rules sends an application or a category by a gateway yet.') }}"), {
                 selection: false,
                 formatters: {
                     gwRule: function (column, row) {
@@ -608,7 +652,7 @@
                         return count(row[column.id]);
                     }
                 }
-            }
+            })
         });
         /* GW-END */
 
@@ -700,8 +744,9 @@
 <div class="xgs-cards xgs-top" id="ac-cards"></div>
 <div class="text-muted clearfix" style="padding: 0 0 10px;">
     <button id="refreshAct" class="btn btn-default btn-xs pull-right" type="button" title="{{ lang._('Refresh') }}"><i class="fa fa-fw fa-refresh"></i></button>
-    <span id="ac-project" style="display: none;">{{ lang._('os-xgs-npu is installed: each connection is classified from its first packets, seen by the host before it moves into hardware.') }}</span>
-    <span id="ac-pf-alone" style="display: none;">{{ lang._('pf alone holds these tables: without os-xgs-npu no hardware takes part.') }}</span>
+    {# what os-xgs-npu changes is an explanation: shown with full help, the one of the two that holds here #}
+    <span id="ac-project" style="display: none;"><span class="hidden" data-for="help_for_page">{{ lang._('os-xgs-npu is installed: each connection is classified from its first packets, seen by the host before it moves into hardware.') }}</span></span>
+    <span id="ac-pf-alone" style="display: none;"><span class="hidden" data-for="help_for_page">{{ lang._('pf alone holds these tables: without os-xgs-npu no hardware takes part.') }}</span></span>
     <span id="ac-missing" class="text-warning" style="display: none;">{{ lang._('nDPI is not installed: package ndpi is needed.') }}</span>
     <span id="ac-capped" class="text-warning" style="display: none;"></span>
 </div>
@@ -721,14 +766,24 @@
 
 <div class="tab-content content-box">
     <div id="applications" class="tab-pane active">
+        <div class="ac-bar clearfix">
+            <span class="pull-right">
+                <span><i class="fa fa-info-circle fa-sm fa-fw text-primary"></i> <small>{{ lang._('full help') }}</small> <a href="#"><i class="fa fa-toggle-off fa-fw text-danger" id="show_all_help_applications"></i></a></span>
+            </span>
+            <span class="text-muted">{{ lang._('The applications nDPI named, the tables of their servers, and the rules that send them by a gateway.') }}</span>
+        </div>
+        <div class="hidden text-muted ac-note" data-for="help_for_applications">
+            {{ lang._('Connections: named by nDPI from their packets since the classifier started. Guessed: named by port or address only, never put in a table. Each connection counts once, in the window it began in.') }}
+            {{ lang._('Blocked: chosen in Blocked applications. Connections cut: those nDPI named as the application, their pf states killed. Packets stopped: dropped by its block rules on their way to a server in its table, since the firewall\'s rules were last loaded.') }}
+        </div>
         <table id="grid-apps" class="table table-condensed table-hover table-striped table-responsive">
             <thead>
                 <tr>
                     <th data-column-id="name" data-type="string" data-identifier="true">{{ lang._('Application') }}</th>
                     <th data-column-id="category" data-formatter="category" data-type="string">{{ lang._('Category') }}</th>
-                    <th data-column-id="protocols" data-type="string">{{ lang._('Carried by') }}</th>
+                    <th data-column-id="protocols" data-type="string" data-visible="false">{{ lang._('Carried by') }}</th>
                     <th data-column-id="named" data-formatter="number" data-type="numeric" data-width="9em">{{ lang._('Connections') }}</th>
-                    <th data-column-id="guessed" data-formatter="number" data-type="numeric" data-width="8em">{{ lang._('Guessed') }}</th>
+                    <th data-column-id="guessed" data-formatter="number" data-type="numeric" data-width="8em" data-visible="false">{{ lang._('Guessed') }}</th>
                     <th data-column-id="last" data-formatter="time" data-type="numeric">{{ lang._('Last seen') }}</th>
                     <th data-column-id="table" data-formatter="table" data-type="string">{{ lang._('Table') }}</th>
                     <th data-column-id="blocked" data-formatter="blocked" data-type="string" data-sortable="false">{{ lang._('Blocked') }}</th>
@@ -737,10 +792,7 @@
             <tbody></tbody>
             <tfoot></tfoot>
         </table>
-        <div class="text-muted ac-note">
-            {{ lang._('Connections: named by nDPI from their packets since the classifier started. Guessed: named by port or address only, never put in a table. Each connection counts once, in the window it began in.') }}
-            {{ lang._('Blocked: chosen in Blocked applications. Connections cut: those nDPI named as the application, their pf states killed. Packets stopped: dropped by its block rules on their way to a server in its table, since the firewall\'s rules were last loaded.') }}
-        </div>
+        <div id="ac-apps-empty" class="text-muted ac-note" style="display: none;"></div>
         <table id="grid-categories" class="table table-condensed table-hover table-striped table-responsive">
             <thead>
                 <tr>
@@ -752,8 +804,9 @@
             <tbody></tbody>
             <tfoot></tfoot>
         </table>
-        <div class="text-muted ac-note">
-            <span id="ac-tables"></span>.
+        <div id="ac-categories-empty" class="text-muted ac-note" style="display: none;"></div>
+        <div class="text-muted ac-note"><span id="ac-tables"></span>.</div>
+        <div class="hidden text-muted ac-note" data-for="help_for_applications">
             {{ lang._('Each table is an External alias in Firewall: Aliases, for a rule\'s source or destination: servers nDPI named, each kept until unseen for the address expiry. The table of an application chosen in Blocked applications has a block rule of this plugin\'s as well, and takes a server only when the firewall\'s own resolver gives that address for the name its connection carried.') }}
         </div>
         <div class="xgs-head ac-head">{{ lang._('Rules with a gateway') }}</div>
@@ -773,12 +826,23 @@
             </thead>
             <tbody></tbody>
         </table>
-        <div class="text-muted ac-note">
+        <div id="ac-gateways-empty" class="text-muted ac-note" style="display: none;"></div>
+        <div class="hidden text-muted ac-note" data-for="help_for_applications">
             {{ lang._('A rule of Firewall: Rules sends an application or a category by a gateway when its table is the destination and the gateway is its Gateway: a pass rule on the interface the devices come in on, above the rule that passes that network to any. A connection keeps the gateway it began with: a server joins an application\'s table once nDPI names a connection to it, so that first connection takes the main route, and those after it, while the server is in the table, the rule\'s gateway. Nothing is cut for a rule with a gateway. A server that several applications share is sent by the gateway for all of them. The name that puts a server in the table is the one a connection to it carried, which the device writes; unlike a blocked application, it is not checked against the resolver of the firewall: a device can so put an address of its choosing in the table, and the connections of every device to that address then take the gateway of the rule while it is there.') }}
         </div>
         <div id="ac-gw-hw" class="text-muted ac-note" style="display: none;"></div>
     </div>
     <div id="rules" class="tab-pane">
+        <div class="ac-bar clearfix">
+            <span class="pull-right">
+                <span><i class="fa fa-info-circle fa-sm fa-fw text-primary"></i> <small>{{ lang._('full help') }}</small> <a href="#"><i class="fa fa-toggle-off fa-fw text-danger" id="show_all_help_rules"></i></a></span>
+            </span>
+            <span class="text-muted">{{ lang._('Rules that block or alert on an application for the devices of a source.') }}</span>
+        </div>
+        <div class="hidden text-muted ac-note" data-for="help_for_rules">
+            {{ lang._('Each rule acts on its application for the devices of its source. Block: a block rule of this plugin\'s on the application\'s table, from that source alone and ahead of the rules of Firewall: Rules; the connections nDPI names as the application from there cut, in hardware too where os-xgs-npu is installed; and a Suricata rule. Alert: a Suricata rule alone, which alerts. Every device but those of a source: invert it - a block for all but one device, say.') }}
+            {{ lang._('The Suricata rules go to the Intrusion Detection\'s own local rules: one for each name the installed nDPI knows the application by - in the server name of TLS and QUIC, the Host of HTTP and the name a DNS question asks for - and one for its protocol when Suricata reads that protocol itself. Each takes a device\'s connection to the internet alone, never one to the firewall itself or to its own networks, and follows its source as it changes, within five minutes; Suricata tests each new file first, and a line it refuses is kept out and said here. Suricata sees a device\'s own address on an internal interface it reads, before NAT; its alerts are in Services: Intrusion Detection.') }}
+        </div>
         <table id="grid-rules" class="table table-condensed table-hover table-striped table-responsive" data-editDialog="DialogRule" data-editAlert="ruleChangeMessage">
             <thead>
                 <tr>
@@ -803,9 +867,8 @@
                 </tr>
             </tfoot>
         </table>
+        <div id="ac-rules-empty" class="text-muted ac-note" style="display: none;"></div>
         <div class="text-muted ac-note">
-            {{ lang._('Each rule acts on its application for the devices of its source. Block: a block rule of this plugin\'s on the application\'s table, from that source alone and ahead of the rules of Firewall: Rules; the connections nDPI names as the application from there cut, in hardware too where os-xgs-npu is installed; and a Suricata rule. Alert: a Suricata rule alone, which alerts. Every device but those of a source: invert it - a block for all but one device, say.') }}
-            {{ lang._('The Suricata rules go to the Intrusion Detection\'s own local rules: one for each name the installed nDPI knows the application by - in the server name of TLS and QUIC, the Host of HTTP and the name a DNS question asks for - and one for its protocol when Suricata reads that protocol itself. Each takes a device\'s connection to the internet alone, never one to the firewall itself or to its own networks, and follows its source as it changes, within five minutes; Suricata tests each new file first, and a line it refuses is kept out and said here. Suricata sees a device\'s own address on an internal interface it reads, before NAT; its alerts are in Services: Intrusion Detection.') }}
             <span id="ac-ids" style="display: none;"></span>
             <span id="ac-rules-gone" class="text-warning" style="display: none;"></span>
         </div>
@@ -820,16 +883,25 @@
         </div>
     </div>
     <div id="unknown" class="tab-pane">
+        <div class="ac-bar clearfix">
+            <span class="pull-right">
+                <span><i class="fa fa-info-circle fa-sm fa-fw text-primary"></i> <small>{{ lang._('full help') }}</small> <a href="#"><i class="fa fa-toggle-off fa-fw text-danger" id="show_all_help_unknown"></i></a></span>
+            </span>
+            <span class="text-muted">{{ lang._('The connections nDPI did not name, guessed, or named by protocol alone.') }}</span>
+        </div>
+        <div class="hidden text-muted ac-note" data-for="help_for_unknown">
+            {{ lang._('Not named: nDPI could not say what a connection is. Guessed: named by port or address only. No application: nDPI named its protocol - TLS, QUIC or HTTP - and no application on top. Not named and No application list only connections whose beginning was seen. Server name and JA4 fingerprint are what its client sent first, to tell where it comes from; JA4 is read from TLS over TCP only. Latest 500 of each kind kept.') }}
+        </div>
         <table id="grid-unknown" class="table table-condensed table-hover table-striped table-responsive">
             <thead>
                 <tr>
                     <th data-column-id="id" data-type="string" data-identifier="true" data-visible="false">{{ lang._('ID') }}</th>
                     <th data-column-id="kind" data-formatter="kind" data-type="string">{{ lang._('nDPI') }}</th>
-                    <th data-column-id="proto" data-formatter="proto" data-type="numeric" data-width="6em">{{ lang._('Protocol') }}</th>
+                    <th data-column-id="proto" data-formatter="proto" data-type="numeric" data-width="6em" data-visible="false">{{ lang._('Protocol') }}</th>
                     <th data-column-id="server" data-formatter="ltr" data-type="string">{{ lang._('Server') }}</th>
                     <th data-column-id="port" data-type="numeric" data-width="6em">{{ lang._('Port') }}</th>
                     <th data-column-id="server_name" data-formatter="ltr" data-type="string">{{ lang._('Server name') }}</th>
-                    <th data-column-id="ja4" data-formatter="mono" data-type="string">{{ lang._('JA4') }}</th>
+                    <th data-column-id="ja4" data-formatter="mono" data-type="string" data-visible="false">{{ lang._('JA4') }}</th>
                     <th data-column-id="connections" data-formatter="number" data-type="numeric" data-width="8em">{{ lang._('Connections') }}</th>
                     <th data-column-id="last" data-formatter="time" data-type="numeric">{{ lang._('Last seen') }}</th>
                     <th data-column-id="interfaces" data-type="string" data-visible="false">{{ lang._('Interfaces') }}</th>
@@ -838,9 +910,7 @@
             <tbody></tbody>
             <tfoot></tfoot>
         </table>
-        <div class="text-muted ac-note">
-            {{ lang._('Not named: nDPI could not say what a connection is. Guessed: named by port or address only. No application: nDPI named its protocol - TLS, QUIC or HTTP - and no application on top. Not named and No application list only connections whose beginning was seen. Server name and JA4 fingerprint are what its client sent first, to tell where it comes from; JA4 is read from TLS over TCP only. Latest 500 of each kind kept.') }}
-        </div>
+        <div id="ac-unknown-empty" class="text-muted ac-note" style="display: none;"></div>
     </div>
     <div id="settings" class="tab-pane">
         {{ partial("layout_partials/base_form", ['fields': generalForm, 'id': 'frm_general', 'apply_btn_id': 'applyAct']) }}

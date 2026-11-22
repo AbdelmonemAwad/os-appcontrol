@@ -12,6 +12,13 @@
  * the counts; and the line under the grid - a driver that keeps a rule's gateway in hardware with its
  * counts, one that does not warned, none silent.
  *
+ * And the page's empty lines (between EMPTY-BEGIN and EMPTY-END): the three grids the status call counts
+ * say why they are empty - classifying off, nDPI missing, the classifier stopped, then what fills each -
+ * and say nothing once they hold a row; the rules of the Rules tab and the rules with a gateway decide
+ * from each load of their own grid: none, a search that found none, a row added, the last deleted, a
+ * call that failed. The template: one full help switch per tab, each help block hidden until it is on,
+ * and the columns the grids show by default.
+ *
  *   node tools/test-gateways-page.js
  */
 'use strict';
@@ -35,12 +42,12 @@ function check(name, got, want) {
     console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : ' - got ' + JSON.stringify(got) + ', want ' + JSON.stringify(want)));
 }
 
-function block() {
+function block(name) {
     const text = fs.readFileSync(VOLT, 'utf8');
-    const begin = text.indexOf('/* GW-BEGIN */');
-    const end = text.indexOf('/* GW-END */');
+    const begin = text.indexOf('/* ' + name + '-BEGIN */');
+    const end = text.indexOf('/* ' + name + '-END */');
     if (begin < 0 || end < begin) {
-        throw new Error('no GW-BEGIN ... GW-END block in index.volt');
+        throw new Error('no ' + name + '-BEGIN ... ' + name + '-END block in index.volt');
     }
     return text.slice(begin, end).replace(/\{\{ lang\._\('((?:[^'\\]|\\.)*)'\) \}\}/g, function (all, said) {
         return said.replace(/\\(.)/g, '$1');
@@ -61,6 +68,7 @@ class El {
     html(value) { this.said = String(value).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'); return this; }
     show() { this.shown = true; return this; }
     hide() { this.shown = false; return this; }
+    toggle(on) { this.shown = !!on; return this; }
     UIBootgrid(options) { this.grid = options; return this; }
 }
 
@@ -84,8 +92,8 @@ function run() {
         out: {}
     };
     vm.createContext(sandbox);
-    vm.runInContext(block() + '\nout.gwHardware = gwHardware;', sandbox);
-    return { found: found, gwHardware: sandbox.out.gwHardware };
+    vm.runInContext(block('EMPTY') + block('GW') + '\nout.gwHardware = gwHardware; out.empty_lines = empty_lines;', sandbox);
+    return { found: found, gwHardware: sandbox.out.gwHardware, empty_lines: sandbox.out.empty_lines };
 }
 
 const page = run();
@@ -136,6 +144,72 @@ check('a driver that does not: warned', [line.shown, line.classes.includes('text
     'The driver loaded takes a connection in hardware by the main route, whatever the gateway of its rule: these rules need an os-xgs-npu whose driver keeps the gateway of a rule in hardware (#1184).']);
 page.gwHardware({ error: 'No answer could be read.' });
 check('no answer: no line', line.shown, false);
+
+/* the grids the status call counts: why each is empty, the classifier's state first */
+const LINES = ['#ac-apps-empty', '#ac-categories-empty', '#ac-unknown-empty'];
+function lines(data) {
+    page.empty_lines(data);
+    return LINES.map((id) => (page.found[id].shown ? page.found[id].said : null));
+}
+const running = { classify: true, installed: true, running: true };
+check('rows everywhere: no empty line', lines(Object.assign({ apps: [{}], categories: [{}], unknown: 3 }, running)),
+    [null, null, null]);
+check('classifying off: said where each is empty, and where to turn it on',
+    lines({ classify: false, apps: [{}], categories: [], unknown: 0 }),
+    [null, 'Classifying is off: turn on Classify connections in Settings.',
+        'Classifying is off: turn on Classify connections in Settings.']);
+check('nDPI missing', lines({ classify: true, installed: false, apps: [], categories: [{}], unknown: 1 }),
+    ['nDPI is not installed: package ndpi is needed.', null, null]);
+check('the classifier stopped', lines({ classify: true, installed: true, running: false }),
+    Array(3).fill('The classifier is not running: Apply in Settings starts it again.'));
+check('running, nothing yet: what fills each', lines(Object.assign({ apps: [], categories: [], unknown: 0 }, running)),
+    ['No application named yet: one is listed once nDPI names a connection to it.',
+        'No category table yet: Apply in Settings makes one for each nDPI category.',
+        'Nothing listed yet: a connection nDPI does not name, guesses or names by protocol alone is listed as it is seen.']);
+
+/* the grids the page edits, or the status call does not count: from each load of their own */
+function by_grid(id, target) {
+    const options = page.found[id].grid.options;
+    const load = (phrase, response) => {
+        options.requestHandler({ searchPhrase: phrase });
+        options.responseHandler(response);
+        const line = page.found[target];
+        return line.shown ? line.said : null;
+    };
+    return [load('', { rows: [] }), load('youtube', { rows: [] }), load('', { rows: [{}] }), load('', { rows: [] }),
+        load('', { status: 'failed' })];
+}
+check('Rules with a gateway: none, a search, a row, none again, a failed call', by_grid('#grid-gateways', '#ac-gateways-empty'),
+    ['No rule of Firewall: Rules sends an application or a category by a gateway yet.', null, null,
+        'No rule of Firewall: Rules sends an application or a category by a gateway yet.', null]);
+
+/* the Rules tab's grid is outside the blocks: its options as the template writes them */
+const volt = fs.readFileSync(VOLT, 'utf8');
+check('Rules: its empty line from its own grid',
+    volt.includes("options: Object.assign(empty_by_grid('#ac-rules-empty', \"{{ lang._('No rule yet: add one with the + button, then Apply.') }}\"), {"),
+    true);
+check('each empty line has its place beside its grid',
+    ['ac-apps-empty', 'ac-categories-empty', 'ac-gateways-empty', 'ac-rules-empty', 'ac-unknown-empty'].map((id) =>
+        volt.includes('<div id="' + id + '" class="text-muted ac-note" style="display: none;"></div>')),
+    [true, true, true, true, true]);
+
+/* the template: a full help switch on each tab but Settings (base_form has its own), the help blocks
+   hidden until it is on, and the columns shown by default */
+check('one full help switch per tab', volt.match(/id="show_all_help_[a-z]+"/g),
+    ['id="show_all_help_applications"', 'id="show_all_help_rules"', 'id="show_all_help_unknown"']);
+check('every help block hidden until full help is on',
+    (volt.match(/<[a-z]+ [^>]*data-for="help_for_[a-z]+"[^>]*>/g) || []).map((tag) => / class="hidden[ "]/.test(tag)),
+    Array(7).fill(true));
+function shown(grid) {
+    const table = volt.slice(volt.indexOf('<table id="' + grid + '"'));
+    const head = table.slice(0, table.indexOf('</thead>'));
+    return (head.match(/<th [^>]*>/g) || []).filter((th) => !/data-visible="false"/.test(th))
+        .map((th) => th.match(/data-column-id="([^"]+)"/)[1]);
+}
+check('Applications: six columns shown', shown('grid-apps'), ['name', 'category', 'named', 'last', 'table', 'blocked']);
+check('Unknown: six columns shown', shown('grid-unknown'), ['kind', 'server', 'port', 'server_name', 'connections', 'last']);
+check('Rules with a gateway: six columns shown', shown('grid-gateways'),
+    ['description', 'interfaces', 'names', 'gateway', 'state', 'states']);
 
 console.log(failures ? failures + ' of ' + checks + ' checks failed' : checks + ' checks passed');
 process.exit(failures ? 1 : 0);

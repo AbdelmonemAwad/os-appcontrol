@@ -72,7 +72,7 @@ jobs:
 
       # The owner's rules with a gateway that name the plugin's tables: config.xml's two kinds of rules,
       # pfctl -v -s rules as FreeBSD writes it, the os-xgs-npu drivers' counts of a rule's gateway; and
-      # the page's script for them, under node.
+      # the page's script for them, and its empty lines, full help and columns, under node.
       - name: The rules with a gateway
         run: |
           python3 tools/test-gateways.py
