@@ -188,6 +188,13 @@ const volt = fs.readFileSync(VOLT, 'utf8');
 check('Rules: its empty line from its own grid',
     volt.includes("options: Object.assign(empty_by_grid('#ac-rules-empty', \"{{ lang._('No rule yet: add one with the + button, then Apply.') }}\"), {"),
     true);
+/* a status that cannot be read: the three lines hidden before draw() returns, none left from an earlier one */
+const drawn = volt.slice(volt.indexOf('function draw(data) {'));
+check('a status that cannot be read: the status-driven empty lines hidden first',
+    drawn.indexOf("$('#ac-apps-empty, #ac-categories-empty, #ac-unknown-empty').hide();") >= 0 &&
+        drawn.indexOf("$('#ac-apps-empty, #ac-categories-empty, #ac-unknown-empty').hide();") <
+        drawn.indexOf("Status could not be read."),
+    true);
 check('each empty line has its place beside its grid',
     ['ac-apps-empty', 'ac-categories-empty', 'ac-gateways-empty', 'ac-rules-empty', 'ac-unknown-empty'].map((id) =>
         volt.includes('<div id="' + id + '" class="text-muted ac-note" style="display: none;"></div>')),

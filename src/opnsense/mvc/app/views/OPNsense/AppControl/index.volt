@@ -202,6 +202,8 @@
          */
         function draw(data) {
             const $cards = $('#ac-cards').empty();
+            /* the empty lines follow the status: none is left from an earlier one that could be read */
+            $('#ac-apps-empty, #ac-categories-empty, #ac-unknown-empty').hide();
             if (!data || data.error && !data.totals) {
                 $cards.append(card('bad', 'fa-shapes', "{{ lang._('Application Control') }}", "{{ lang._('Status could not be read.') }}", ''));
                 return;
