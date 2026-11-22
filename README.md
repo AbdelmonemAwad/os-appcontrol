@@ -134,6 +134,15 @@ itself on a lab XGS 3300 and XGS 136 - nDPI's runs, not this plugin's:
   counted, not kept. A window keeps at most 32 MiB an interface, checked before each packet: past it,
   a connection keeps nothing more, and is judged only if nDPI names it from what it kept. A SYN on two
   ends already followed begins a new connection once the old one ended or its window closed;
+- **a packet routed back out** - a connection whose next hop is on the network it came from (a gateway
+  on the clients' own network, the case of [a rule's gateway](#a-rules-gateway-by-application)) passes
+  the interface twice, and BPF hands each packet over twice: as it came in, and as it left with its TTL
+  one less. The second is an echo, neither kept nor counted: a packet the same as one of the
+  connection's last four kept but for its TTL, lower, and IPv4's header checksum, within 10 ms of it
+  (`echoes` in status.json's interfaces). Counted twice, the 8 packets nDPI looks at were a
+  connection's first 4: a ClientHello in two segments, as OpenSSL 3 sends one, was only guessed (found
+  by the lab of 2026-11-22 on the second XGS 3300). A packet sent again leaves with the TTL it had, and
+  is the connection's own;
 - **twice, once without guessing** - `ndpiReader -C` writes a row for each connection it names, and
   leaves out those it cannot: that is from nDPI's source (de5c784), not measured - without `-v` it
   writes only the flows that have a protocol, and reads a file to its end without purging any flow;
@@ -1020,6 +1029,13 @@ On 2026-11-20, from the branch of the fourth part, away from an appliance - its 
 - **the rest** - the other checks as on 2026-11-20 above, each passing, and `php -l`, `py_compile` and
   pyflakes, `sh -n`, XML and JSON, nothing private, no Arabic in the code, the copyright line, and the
   page kit.
+
+Found by the lab of 2026-11-22 on the second XGS 3300 and fixed in this branch: a connection routed back
+out of the interface it came in on - to a gateway on the clients' own network - was read twice by the
+capture, so nDPI only guessed a ClientHello in two segments and its server joined no table
+([above](#how-a-connection-is-named)). `tools/test-classify.py`, 297 checks now, 5 of them new: such a
+connection over IPv4 and IPv6 kept and counted as when captured once, its ClientHello read; a packet sent
+again with the TTL it had, and a copy later than 10 ms, the connection's own.
 
 ## Installation
 

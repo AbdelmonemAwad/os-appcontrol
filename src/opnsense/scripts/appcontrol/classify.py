@@ -334,7 +334,7 @@ class State:
             'dropped_windows': self.dropped, 'stopped': self.stopped,
             'interfaces': [{'key': c.key, 'device': c.dev, 'capturing': c.proc is not None,
                             'packets': c.flows.packets, 'late': c.flows.late, 'unread': c.flows.unread,
-                            'error': c.error} for c in captures],
+                            'echoes': c.flows.echoes, 'error': c.error} for c in captures],
             'engine': {'version': self.catalogue.get('version'), 'reader': self.catalogue.get('reader'),
                        'categories': len(self.catalogue.get('categories') or {}),
                        'protocols': len(self.catalogue.get('protocols') or {})},

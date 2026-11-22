@@ -369,6 +369,51 @@ for ts, rec, wire in packets:
 check('the ClientHello\'s segments the other way round: the same JA4', list(flows.table.values())[0].ja4, pcapgen.CHROME_JA4)
 
 
+def echoed(packets, gap=0.00003, ttl_less=1):
+    """Each packet captured twice, as on an interface a connection is routed back out of (a gateway on
+    the clients' own network): the second with other MACs, its TTL less by ttl_less, IPv4's checksum
+    changed."""
+    out = []
+    for ts, fr in packets:
+        out.append((ts, fr))
+        b = bytearray(fr)
+        b[0:12] = b'\x02\x00\x00\x00\x99\x32' + bytes(b[6:12])
+        if b[12:14] == b'\x08\x00':
+            b[22] = (b[22] - ttl_less) & 0xff
+            b[24:26] = b'\x12\x34'
+        else:
+            b[21] = (b[21] - ttl_less) & 0xff
+        out.append((ts + gap, bytes(b)))
+    return out
+
+
+def read_all(packets):
+    stream, got = stream_of(packets)
+    flows = capture.Flows('lan', 60, T0)
+    for ts, rec, wire in got:
+        flows.packet(stream.linktype, ts, rec, wire)
+    return flows
+
+
+conn6 = pcapgen.tcp_connection(T0 + 1, '2001:db8::10', 50001, '2001:db8:1::10', 443, hello,
+                               server_data=b'\x16\x03\x03' + b'x' * 40)
+for label, conn_e in (('IPv4', conn), ('IPv6', conn6)):
+    plain, twice = read_all(conn_e), read_all(echoed(conn_e))
+    fp, ft = list(plain.table.values())[0], list(twice.table.values())[0]
+    check('%s, every packet routed back out of the interface it came in on: the echoes neither kept nor '
+          'counted, the records kept as when it was captured once, its ClientHello read' % label,
+          (twice.echoes, len(twice.table), ft.kept, ft.packets,
+           [bytes(r) for r in twice.windows[ft.window].records] == [bytes(r) for r in plain.windows[fp.window].records],
+           ft.ja4),
+          (len(conn_e), 1, fp.kept, fp.packets, True, pcapgen.CHROME_JA4))
+for label, packets in (('sent again with the TTL it had', echoed(conn, ttl_less=0)),
+                       ('a copy later than ECHO_GAP', echoed(conn, gap=capture.ECHO_GAP * 2))):
+    fl = read_all(packets)
+    check('not an echo: %s - counted as the connection\'s own' % label,
+          (fl.echoes, list(fl.table.values())[0].packets), (0, len(packets)))
+check('echo_mark: none for a frame that is not Ethernet', capture.echo_mark(0, b'\0' * 64), None)
+
+
 def one(packets, since=T0, seconds=60, linktype=1):
     stream, got = stream_of(packets, linktype=linktype)
     flows = capture.Flows('lan', seconds, since)
