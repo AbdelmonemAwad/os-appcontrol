@@ -35,6 +35,17 @@ and the other goes on to the rules below. The family is checked only for a gatew
 list of gateways: one switched off, or one without an address, is not there (Plugin::setGateways()),
 and its rule is loaded without route-to whatever its family - pf's rules say so.
 
+A rule in force can still send nothing by its gateway: pf's first rule that matches decides, and a pass
+rule pf holds before it may take its connections first - the rule that passes the interface's network to
+any, above it (lab of 2026-11-22 and 2026-11-29 on the XGS 136: the connections went by the main route
+under the default LAN rule while the page said in force). So a rule of Firewall: Rules in force is said to
+be shadowed by the first pass rule of Firewall: Rules that pf holds before it, quick, and that takes every
+connection it would: on each of its interfaces - every interface when it names none - in its direction or
+any, of its family or both, any protocol, no port nor other condition, to any, and from any or from the
+network of the one interface the rule is on. The order is pf's own, read by the rules' labels. A rule
+narrower than that is not looked into, nor an older rule of the filter section (its label is not made
+again here) nor OPNsense's own rules: what is said is only what certainly takes the connections first.
+
 The rules are listed in pf's order, the first that matches deciding: OPNsense gives each a priority
 (FilterRuleField::getPriority(), filter_core_rules_user()) - a rule on several interfaces, or on all
 but one, before a rule on an interface group, by the group's sequence, before a rule on one
@@ -73,6 +84,9 @@ DRIVERS = (
 # read for each driver: hw_to_pf says the driver is loaded (os-xgs-npu's count_to_pf), the others its counts
 NAMES = tuple(node + name for _, node, rt, kept in DRIVERS for name in ('hw_to_pf', rt, kept))
 LABEL = re.compile(r'\blabel "([^"]*)"')
+# a rule of Firewall: Rules with one of these is narrower than the interface, family and addresses say: such an
+# earlier rule is not taken to pass every connection a rule with a gateway would (shadowing())
+NARROWING = ('source_port', 'destination_port', 'tagged', 'sched', 'os', 'prio', 'tos', 'tcpflags1', 'tcpflags2')
 ROUTE = re.compile(r'\broute-to\b')
 COUNTS = re.compile(r'\bPackets:\s*(\d+)\s+Bytes:\s*(\d+)\s+States:\s*(\d+)')
 UUID = re.compile(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')
@@ -259,17 +273,25 @@ def judge(rule, tables, known):
 
 
 def loaded(text):
-    """{label: {'lines', 'route', 'states', 'packets', 'bytes'}} of pfctl -v -s rules: each rule line, then
-    its counters on the line after it."""
+    """{label: {'lines', 'route', 'states', 'packets', 'bytes', 'first', 'pass', 'quick'}} of pfctl -v -s rules:
+    each rule line, then its counters on the line after it; 'first' the place of its first line among pf's rule
+    lines, and whether that line passes and is quick."""
     out = {}
     entry = None
+    place = 0
     for line in (text or '').splitlines():
         if line and not line[0].isspace():
             found = LABEL.search(line)
             entry = None
+            place += 1
             if found:
-                entry = out.setdefault(found.group(1), {'lines': 0, 'route': False, 'states': 0, 'packets': 0,
-                                                        'bytes': 0})
+                words = line.split()
+                if words and words[0].startswith('@'):
+                    words = words[1:]
+                entry = out.get(found.group(1))
+                if entry is None:
+                    entry = out[found.group(1)] = {'lines': 0, 'route': False, 'states': 0, 'packets': 0, 'bytes': 0,
+                                                   'first': place, 'pass': words[:1] == ['pass'], 'quick': 'quick' in words}
                 entry['lines'] += 1
                 entry['route'] = entry['route'] or bool(ROUTE.search(line))
             continue
@@ -280,6 +302,67 @@ def loaded(text):
             entry['states'] += int(counted.group(3))
             entry = None
     return out
+
+
+def pass_rules(root):
+    """The rules of Firewall: Rules that pass and are switched on, each with what it matches: those that could take
+    a rule with a gateway's connections first (shadowing())."""
+    out = []
+    for node in root.findall('OPNsense/Firewall/Filter/rules/rule'):
+        if _text(node, 'enabled', '1') != '1' or (_text(node, 'action', 'pass') or 'pass') != 'pass':
+            continue
+        out.append({
+            'id': node.get('uuid') or '', 'description': _text(node, 'description'),
+            'interfaces': _items(_text(node, 'interface')), 'interface_not': _text(node, 'interfacenot', '0') == '1',
+            'direction': _text(node, 'direction', 'in') or 'in', 'family': _text(node, 'ipprotocol', 'inet') or 'inet',
+            'protocol': (_text(node, 'protocol', 'any') or 'any').lower(),
+            'source': _items(_text(node, 'source_net')) or ['any'], 'source_not': _text(node, 'source_not', '0') == '1',
+            'destination': _items(_text(node, 'destination_net')) or ['any'],
+            'destination_not': _text(node, 'destination_not', '0') == '1',
+            'narrowed': any(_text(node, tag) for tag in NARROWING),
+        })
+    return out
+
+
+def takes_all(earlier, rule, family):
+    """Whether a pass rule matches every connection the rule with a gateway would: on each of the rule's
+    interfaces - on every interface when it names none, on every one but those it names when inverted - in the
+    rule's direction or any, of the rule's family (that of its gateway, for one of both) or both, any protocol and
+    no port nor other condition (NARROWING), to any, and from any or from the network of the one interface the
+    rule is on (its key as Firewall: Rules saves it: the devices that come in there)."""
+    if earlier['narrowed'] or earlier['protocol'] != 'any' or earlier['direction'] not in (rule['direction'], 'any'):
+        return False
+    if earlier['family'] != 'inet46' and earlier['family'] != family:
+        return False
+    faces = set(rule['interfaces'])
+    if earlier['interfaces']:
+        if rule['interface_not'] or not faces:
+            return False
+        named = set(earlier['interfaces'])
+        if (faces & named) if earlier['interface_not'] else (faces - named):
+            return False
+    one = rule['interfaces'] if len(rule['interfaces']) == 1 and not rule['interface_not'] else []
+    if earlier['source_not'] or earlier['source'] not in (['any'], one):
+        return False
+    return not earlier['destination_not'] and earlier['destination'] == ['any']
+
+
+def shadowing(rule, earlier, pf, known):
+    """The first pass rule of Firewall: Rules that pf holds before this one, quick, and that takes every
+    connection it would (takes_all()) - those connections go that rule's way, not by this gateway - or None."""
+    mine = pf.get(rule['id'])
+    if mine is None:
+        return None
+    family = rule['family'] if rule['family'] in FAMILIES else (known.get(rule['gateway']) or {}).get('family')
+    best = None
+    for other in earlier:
+        found = pf.get(other['id'])
+        if other['id'] == rule['id'] or found is None or not (found['pass'] and found['quick']):
+            continue
+        if found['first'] < mine['first'] and takes_all(other, rule, family):
+            if best is None or found['first'] < pf[best['id']]['first']:
+                best = other
+    return best
 
 
 def hardware(text):
@@ -316,6 +399,7 @@ def report(config=CONFIG, rules_text=None, sysctl_text=None):
     known = gateways(root)
     where = interfaces(root)
     pf = loaded(rules_text) if rules_text is not None else None
+    passing = pass_rules(root)
     # pf's order: by priority, then Firewall: Rules' before the older ones; sorted() keeps each store's own order
     for rule in sorted(new_rules(root) + old_rules(root), key=lambda r: (priority(r, where), r['store'] != 'rules')):
         tables = named(rule, mine)
@@ -332,6 +416,9 @@ def report(config=CONFIG, rules_text=None, sysctl_text=None):
                 state = 'not_loaded'
             else:
                 state = 'in_force' if found['route'] else 'no_route'
+        before = shadowing(rule, passing, pf, known) if state == 'in_force' else None
+        if before is not None:
+            problems.append('shadowed')
         gateway = known.get(rule['gateway']) or {}
         out['rules'].append({
             'store': rule['store'], 'id': rule['id'], 'description': rule['description'],
@@ -341,6 +428,8 @@ def report(config=CONFIG, rules_text=None, sysctl_text=None):
             'state': state, 'problems': problems, 'href': href(rule),
             'states': found['states'] if found else None, 'packets': found['packets'] if found else None,
             'bytes': found['bytes'] if found else None,
+            'shadowed_by': {'id': before['id'], 'description': before['description'],
+                            'href': href({'store': 'rules', 'id': before['id']})} if before else None,
         })
     rows = out['rules']
     out['counts'] = {'rules': len(rows), 'in_force': sum(1 for r in rows if r['state'] == 'in_force'),

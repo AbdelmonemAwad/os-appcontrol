@@ -131,7 +131,7 @@ class ServiceController extends ApiControllerBase
     public function searchGatewaysAction()
     {
         $states = ['in_force', 'no_route', 'not_loaded', 'unknown', 'off', 'not_pass', 'family', 'table_off', 'older'];
-        $problems = ['side', 'gateway_off', 'one_family'];
+        $problems = ['side', 'gateway_off', 'one_family', 'shadowed'];
         $rows = [];
         foreach (($this->json('gateways')['rules'] ?? []) as $rule) {
             if (!is_array($rule)) {
@@ -170,9 +170,24 @@ class ServiceController extends ApiControllerBase
                 /* the rule on its own page: Firewall: Rules by its uuid, an older one on the migration page */
                 'href' => $new && preg_match('/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i', $id) ?
                     '/ui/firewall/filter#' . $id : '/ui/firewall/migration',
+                /* the earlier pass rule that takes its connections first: its description, linked by its uuid alone */
+                'shadowed_by' => $this->earlierRule($rule['shadowed_by'] ?? null),
             ];
         }
         return $this->searchRecordsetBase($rows, ['description', 'interfaces', 'gateway', 'names'], 'order');
+    }
+
+    /**
+     * the earlier rule gateways.py says takes a rule's connections first, for the grid: its description and its
+     * link - Firewall: Rules by a uuid alone - or null when there is none or it is not one of Firewall: Rules
+     */
+    private function earlierRule($earlier)
+    {
+        $id = is_array($earlier) ? (string)($earlier['id'] ?? '') : '';
+        if (!preg_match('/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i', $id)) {
+            return null;
+        }
+        return ['description' => (string)($earlier['description'] ?? ''), 'href' => '/ui/firewall/filter#' . $id];
     }
 
     /**

@@ -595,7 +595,8 @@
         const gwProblems = {
             'side': "{{ lang._('the table holds servers and is the source: there it matches connections from them, not to them') }}",
             'gateway_off': "{{ lang._('its gateway is switched off in System: Gateways') }}",
-            'one_family': "{{ lang._('IPv4 and IPv6 in one rule: only the family of its gateway goes by the gateway; OPNsense loads the other half switched off, and that family goes on to the rules below') }}"
+            'one_family': "{{ lang._('IPv4 and IPv6 in one rule: only the family of its gateway goes by the gateway; OPNsense loads the other half switched off, and that family goes on to the rules below') }}",
+            'shadowed': "{{ lang._('an earlier rule passes these connections first, so they go its way and not by this gateway: move this rule above it') }}"
         };
 
         function gwState(row) {
@@ -603,7 +604,10 @@
             const parts = ['<span class="' + said[1] + '">' + said[0] + '</span>'];
             $.each(row.problems || [], function (i, p) {
                 if (gwProblems[p]) {
-                    parts.push('<span class="text-warning">' + gwProblems[p] + '</span>');
+                    /* the earlier rule linked after its line: its description comes escaped, as the API gives it */
+                    const earlier = p === 'shadowed' && row.shadowed_by ? ' (<a href="' + row.shadowed_by.href + '">' +
+                        (row.shadowed_by.description || "{{ lang._('Rule') }}") + '</a>)' : '';
+                    parts.push('<span class="text-warning">' + gwProblems[p] + earlier + '</span>');
                 }
             });
             return parts.join('<br/>');

@@ -430,8 +430,13 @@ writes no such rule: its tables are aliases, and a rule names them like any othe
   or its gateway down while Firewall: Settings: Advanced skips the rules of a gateway down), switched
   off, a block or reject rule (no gateway on it), a gateway of the other family, its table switched
   off; beside it, a table in the source - where it matches connections from the servers, not to them -
-  a gateway switched off (its rule loaded without it, whatever its family), and IPv4 and IPv6 in one
-  rule (only the gateway's family goes by it). Each rule's connections now from pf's counters, and its
+  a gateway switched off (its rule loaded without it, whatever its family), IPv4 and IPv6 in one
+  rule (only the gateway's family goes by it), and a rule in force that an earlier rule shadows, that
+  rule linked: a pass rule of Firewall: Rules that pf holds before it, quick, and that takes every
+  connection it would - on its interfaces, in its direction, of its family, any protocol and no port,
+  to any, from any or from its one interface's network, as the default rule that passes the LAN to any
+  does - so those connections go that rule's way and not by the gateway. A narrower earlier rule is not
+  looked into, nor an older rule or OPNsense's own. Each rule's connections now from pf's counters, and its
   packets and bytes since the rules were loaded in two hidden columns: for a connection in hardware
   they hold what os-xgs-npu gives back to pf (its count_to_pf). Under the grid, whether a connection in
   hardware keeps its rule's gateway, with the driver's counts. An older rule's label in pf is OPNsense's

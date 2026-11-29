@@ -8,7 +8,7 @@
  * plain(). Each lang._() is its English text, as the page shows it without a catalogue.
  *
  * What is checked: the grid asked of its own search; each state and problem in its words, one not known
- * as pf not read; the tables inverted and switched off; the rule linked to its own page; a group said;
+ * as pf not read; a rule shadowed by an earlier one, that rule linked; the tables inverted and switched off; the rule linked to its own page; a group said;
  * the counts; and the line under the grid - a driver that keeps a rule's gateway in hardware with its
  * counts, one that does not warned, none silent.
  *
@@ -118,6 +118,17 @@ check('a gateway switched off', f.gwState({}, { state: 'no_route', problems: ['g
 check('IPv4 and IPv6 in one rule, in force by the family of its gateway alone',
     f.gwState({}, { state: 'in_force', problems: ['one_family'] }).split('<br/>'),
     ['<span class="text-success">in force</span>', '<span class="text-warning">IPv4 and IPv6 in one rule: only the family of its gateway goes by the gateway; OPNsense loads the other half switched off, and that family goes on to the rules below</span>']);
+check('shadowed: said, the earlier rule linked after it - named Rule when it has no description - and nothing to link, no link',
+    [f.gwState({}, { state: 'in_force', problems: ['shadowed'],
+        shadowed_by: { href: '/ui/firewall/filter#d', description: 'Default allow LAN to any' } }).split('<br/>')[1],
+    f.gwState({}, { state: 'in_force', problems: ['shadowed'], shadowed_by: { href: '/ui/firewall/filter#d', description: '' } })
+        .split('<br/>')[1].replace(/^.*\(/, '('),
+    f.gwState({}, { state: 'in_force', problems: ['shadowed'], shadowed_by: null }).split('<br/>')[1]],
+    ['<span class="text-warning">an earlier rule passes these connections first, so they go its way and not by this gateway: ' +
+        'move this rule above it (<a href="/ui/firewall/filter#d">Default allow LAN to any</a>)</span>',
+    '(<a href="/ui/firewall/filter#d">Rule</a>)</span>',
+    '<span class="text-warning">an earlier rule passes these connections first, so they go its way and not by this gateway: ' +
+        'move this rule above it</span>']);
 check('the tables, inverted and switched off',
     f.gwTables({}, { tables: [{ name: 'appcontrol_YouTube', inverted: true, enabled: true },
         { name: 'appcontrol_cat_Video', enabled: false }] }),

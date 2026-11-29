@@ -239,10 +239,11 @@ namespace {
         ['store' => 'rules', 'id' => $u, 'description' => 'by WAN2', 'interfaces' => ['lan', 'opt2'], 'interface_names' => ['LAN', 'GUEST'], 'family' => 'inet',
             'gateway' => 'WAN2_GW', 'gateway_kind' => 'gateway', 'tables' => [['name' => 'appcontrol_YouTube', 'side' => 'source',
             'inverted' => true, 'enabled' => true], ['name' => 'appcontrol_cat_Video', 'side' => 'destination', 'enabled' => false]],
-            'state' => 'in_force', 'problems' => ['side', 'one_family', 'new'], 'states' => 3, 'packets' => 10, 'bytes' => 900],
+            'state' => 'in_force', 'problems' => ['side', 'one_family', 'shadowed', 'new'], 'states' => 3, 'packets' => 10, 'bytes' => 900,
+            'shadowed_by' => ['id' => '22222222-2222-4222-8222-222222222222', 'description' => 'Default allow LAN to any', 'more' => 1]],
         ['store' => 'filter', 'id' => '4', 'gateway' => 'GROUP', 'gateway_kind' => 'group', 'tables' => 'not a list',
-            'state' => 'both_families'],
-        ['store' => 'rules', 'id' => 'not-a-uuid', 'state' => 'off', 'interfaces' => ['opt9']],
+            'state' => 'both_families', 'shadowed_by' => ['id' => '7', 'description' => 'not one of Firewall: Rules']],
+        ['store' => 'rules', 'id' => 'not-a-uuid', 'state' => 'off', 'interfaces' => ['opt9'], 'shadowed_by' => 'a text'],
         'not a row',
     ], 'counts' => ['rules' => 3], 'pf' => true, 'hardware' => ['driver' => 'octep', 'follows' => true]]),
         'appcontrol gateways \'hardware\'' => json_encode(['hardware' => ['driver' => 'octep', 'follows' => true]])];
@@ -258,9 +259,12 @@ namespace {
     check($first['href'] === '/ui/firewall/filter#' . $u && $grid['rows'][1]['href'] === '/ui/firewall/migration' &&
         $grid['rows'][2]['href'] === '/ui/firewall/migration',
         'Rules with a gateway: linked to Firewall: Rules by a uuid alone, an older rule or another id to the migration page');
-    check($first['problems'] === ['side', 'one_family'] && $grid['rows'][1]['state'] === 'unknown' && $grid['rows'][1]['tables'] === [] &&
+    check($first['problems'] === ['side', 'one_family', 'shadowed'] && $grid['rows'][1]['state'] === 'unknown' && $grid['rows'][1]['tables'] === [] &&
         $grid['rows'][1]['gateway_kind'] === 'group' && $grid['rows'][1]['states'] === null && $grid['rows'][2]['state'] === 'off',
-        'Rules with a gateway: a state or a problem not known not passed on - both_families of before among them - one_family passed, no tables read from a text, no counts as none');
+        'Rules with a gateway: a state or a problem not known not passed on - both_families of before among them - one_family and shadowed passed, no tables read from a text, no counts as none');
+    check($first['shadowed_by'] === ['description' => 'Default allow LAN to any', 'href' => '/ui/firewall/filter#22222222-2222-4222-8222-222222222222'] &&
+        $grid['rows'][1]['shadowed_by'] === null && $grid['rows'][2]['shadowed_by'] === null,
+        'Rules with a gateway: the earlier rule that takes its connections, its description and its link by a uuid alone; another id, or none, null');
     Backend::$asked = [];
     check((new ServiceController())->gatewaysAction() === ['hardware' => ['driver' => 'octep', 'follows' => true]] &&
         Backend::$asked === ['appcontrol gateways \'hardware\''], 'the rules with a gateway: the hardware alone, asked of sysctl alone');

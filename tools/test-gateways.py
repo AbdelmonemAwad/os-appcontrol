@@ -16,7 +16,10 @@ owner's alias of the same prefix; the older rules of the filter section, judged 
 and how OPNsense reads their disabled; pf's order - several interfaces, all but one, an interface
 group by its sequence, one interface, an interface config.xml does not hold, and the older rules
 after those of Firewall: Rules at each - and the interfaces named as OPNsense's pages name them; the
-counts; the drivers' counts of a rule's gateway
+counts; a rule in force shadowed by an earlier pass rule pf holds before it - the default LAN rule and
+broader ones said and linked, the first in pf of two, narrower ones, later ones, one without quick,
+switched off or a block rule not - and a rule not in force not looked at; the drivers' counts of a rule's
+gateway
 in hardware, a driver without them and none; the programs' answers and failures; and the script run
 whole, printing JSON and exiting 0 with nothing to read, and asked for the hardware alone.
 
@@ -243,6 +246,56 @@ try:
     check('the interfaces as OPNsense names them by itself', gateways.named_interface('openvpn', {'names': {}}),
           'OpenVPN')
     check('nothing named: no rules, counts 0', run('', pf='')['counts'], {'rules': 0, 'in_force': 0, 'attention': 0})
+
+    # shadowed: an earlier pass rule takes the connections first (the default LAN rule above it, XGS 136, 2026-11-29)
+    D, E = U[8], U[9]
+
+    def passing(uuid, sequence='1', **fields):
+        """A pass rule of Firewall: Rules with no gateway and no table of the plugin's: the LAN's network to any."""
+        values = {'source_net': 'lan', 'description': 'Default allow LAN to any'}
+        values.update(fields)
+        return rule(uuid, table=None, gateway='', sequence=sequence, **values)
+
+    def pass_line(uuid, head='pass in quick on em1 inet from 192.0.2.0/24 to any flags S/SA keep state'):
+        return '%s label "%s"\n  [ Evaluations: 9         Packets: 9        Bytes: 9        States: 1     ]\n' % (head, uuid)
+
+    def shadow(earlier='', pf=None, gw=None):
+        got = only(run(passing(D, **(earlier if isinstance(earlier, dict) else {})) + (gw or rule(U[0])),
+                       pf=pass_line(D) + pf_line(U[0]) if pf is None else pf))
+        return got['state'], got['problems'], (got['shadowed_by'] or {}).get('id')
+
+    got = run(passing(D) + rule(U[0]), pf=pass_line(D) + pf_line(U[0]))
+    check('shadowed: the default LAN rule before it in pf - in force still, the earlier rule said and linked, counted '
+          'to look at', (only(got)['state'], only(got)['problems'], only(got)['shadowed_by'], got['counts']),
+          ('in_force', ['shadowed'], {'id': D, 'description': 'Default allow LAN to any', 'href': '/ui/firewall/filter#' + D},
+           {'rules': 1, 'in_force': 1, 'attention': 1}))
+    check('not shadowed: in force with nothing before it, shadowed_by none', (only(run(rule(U[0]), pf=pf_line(U[0])))[
+        'problems'], only(run(rule(U[0]), pf=pf_line(U[0])))['shadowed_by']), ([], None))
+    check('not shadowed: the same rule after it in pf, whatever their sequence',
+          shadow(pf=pf_line(U[0]) + pass_line(D)), ('in_force', [], None))
+    check('shadowed: from any, to any, on every interface, of both families, in either direction',
+          [shadow(e)[2] for e in ({'source_net': 'any'}, {'interface': ''}, {'interface': 'lan,opt3'},
+                                  {'interface': 'opt3', 'interfacenot': '1'}, {'ipprotocol': 'inet46'},
+                                  {'direction': 'any'})], [D] * 6)
+    check('not shadowed: an earlier rule narrower than it - a port, a protocol, a tag, another network, another '
+          'interface or all but its own, the other family, the other direction, a destination, an inversion',
+          [shadow(e)[2] for e in ({'destination_port': '443'}, {'protocol': 'TCP'}, {'tagged': 'x'},
+                                  {'source_net': 'opt3'}, {'interface': 'opt3'}, {'interface': 'lan', 'interfacenot': '1'},
+                                  {'ipprotocol': 'inet6'}, {'direction': 'out'}, {'destination_net': 'opt3'},
+                                  {'destination_not': '1'}, {'source_not': '1'})], [None] * 11)
+    check('not shadowed: an earlier rule switched off, a block rule, one pf holds without quick, one pf does not hold',
+          [shadow({'enabled': '0'})[2], shadow({'action': 'block'})[2],
+           shadow(pf=pass_line(D, 'pass in on em1 inet from 192.0.2.0/24 to any keep state') + pf_line(U[0]))[2],
+           shadow(pf=pf_line(U[0]))[2]], [None] * 4)
+    check('not shadowed: on two interfaces, the earlier rule from one of their networks or on one of them',
+          [shadow(e, gw=rule(U[0], interface='lan,opt3'))[2] for e in ({}, {'source_net': 'any'})], [None, None])
+    check('a rule for IPv4 and IPv6 by an IPv4 gateway: shadowed by an earlier IPv4 rule',
+          shadow(gw=rule(U[0], ipprotocol='inet46')), ('in_force', ['one_family', 'shadowed'], D))
+    check('a rule not in force: not looked at for shadowing', shadow(pf=pass_line(D) + pf_line(U[0], route=False)),
+          ('no_route', [], None))
+    got = only(run(passing(D, sequence='5') + passing(E, sequence='2', source_net='any', description='any') + rule(U[0]),
+                   pf=pass_line(E) + pass_line(D) + pf_line(U[0])))
+    check('two earlier rules that take its connections: the first in pf said', got['shadowed_by']['id'], E)
 
     # the drivers
     check('no driver: pf alone', gateways.hardware(''), {'driver': None, 'follows': None, 'rt': None, 'kept': None})

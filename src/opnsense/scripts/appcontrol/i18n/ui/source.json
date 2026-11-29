@@ -213,6 +213,7 @@
  "a gateway of the other family: OPNsense loads the rule switched off",
  "addresses in pf",
  "an application the installed nDPI does not know",
+ "an earlier rule passes these connections first, so they go its way and not by this gateway: move this rule above it",
  "an older rule, not checked against pf: the migration page moves it to Firewall: Rules",
  "any",
  "application tables",
