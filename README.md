@@ -1043,6 +1043,24 @@ capture, so nDPI only guessed a ClientHello in two segments and its server joine
 connection over IPv4 and IPv6 kept and counted as when captured once, its ClientHello read; a packet sent
 again with the TTL it had, and a copy later than 10 ms, the connection's own.
 
+Found by the lab of 2026-11-29 and fixed in this branch, checked away from an appliance:
+
+- **a table a replaced rule still holds** - on the second XGS 3300 `appcontrol_Zoom` stayed in pf with its
+  address after `uninstall.sh`: a gateway rule taken out a minute before still held it, past the 30
+  seconds the removal waited. pf keeps a rule the filter reload replaced while a connection it made is
+  open. The removal, the package's `post-deinstall.sh` and Apply's `tables.py flush-gone` now kill every
+  table of the plugin's whose alias is gone, held or not, and wait for nothing: on FreeBSD 15.1 a kill
+  empties such a table at once, and pf drops it 15 to 20 seconds after the rule's last connection ends.
+  `tools/test-install.py` 47 checks; `tools/test-classify.py` the held table killed, pf read once;
+- **the interfaces at Apply** - the classifier followed an interface chosen in Settings only at the next
+  window's close, 31 seconds after the Apply there; it follows it at Apply now. `tools/test-classify.py`,
+  299 checks, one new: the capture moved before any window closed;
+- **a rule shadowed** - on the XGS 136 the page said a gateway rule was in force while the default LAN
+  rule, which pf held before it, took its connections by the main route, as on 2026-11-22; the page now
+  says so and links that rule ([above](#a-rules-gateway-by-application)). `tools/test-gateways.py` 61
+  checks, 10 of them new; `tools/test-gateways-page.js` 29; `tools/test-mvc.php` 36; one string new to
+  `source.json`, its Arabic in opnsense-arabic.
+
 ## Installation
 
 It is not in the OPNsense plugin repository, so there is no `pkg install os-appcontrol`, and there is
