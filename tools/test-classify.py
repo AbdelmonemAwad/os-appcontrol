@@ -304,31 +304,18 @@ with tempfile.TemporaryDirectory() as tmp:
                      '</aliases></Alias></Firewall></OPNsense></opnsense>')
     fake = FakePf({'appcontrol_cat_Web': {'198.51.100.1'}, 'appcontrol_cat_Gone': {'198.51.100.2'},
                    'appcontrol_cat_Gone_used': {'198.51.100.3'}, 'bogons': {'192.0.2.0/24'}})
-    check('flush-gone: only a table of the plugin\'s whose alias is gone and no rule uses',
-          tables.flush_gone(tables.Pf(run=fake), config), ['appcontrol_cat_Gone'])
-    check('flush-gone: that table taken out of pf (killed), not only emptied; the others kept',
-          sorted(fake.held), ['appcontrol_cat_Gone_used', 'appcontrol_cat_Web', 'bogons'])
-
-    # the reload still loading: a table whose alias is gone is a rule's for the first two reads, then not -
-    # flush-gone reads pf again a second at a time and takes it out once no rule uses it (2026-11-20: left in pf)
-    class LatePf(FakePf):
-        reads = 0
-
-        def __call__(self, args):
-            if args[:3] == ['-v', '-s', 'Tables']:
-                LatePf.reads += 1
-                return 0, ''.join('-pa-%s--\t%s\n' % ('r' if t.endswith('_late') and LatePf.reads <= 2 else '-', t)
-                                  for t in sorted(self.held))
-            return FakePf.__call__(self, args)
-    fake = LatePf({'appcontrol_cat_Gone_late': {'198.51.100.4'}, 'appcontrol_cat_Web': {'198.51.100.1'}})
-    slept = []
-    check('flush-gone: a table a rule lets go of within the wait is taken out, after two seconds\' wait',
-          (tables.flush_gone(tables.Pf(run=fake), config, sleep=slept.append), len(slept)),
-          (['appcontrol_cat_Gone_late'], 2))
-    fake = FakePf({'appcontrol_cat_Gone_used': {'198.51.100.3'}})
-    slept = []
-    check('flush-gone: one a rule goes on using is left, after the wait (3 s here)',
-          (tables.flush_gone(tables.Pf(run=fake), config, wait=3, sleep=slept.append), len(slept)), ([], 3))
+    check('flush-gone: the tables of the plugin\'s whose alias is gone, one a rule still holds among them',
+          tables.flush_gone(tables.Pf(run=fake), config), ['appcontrol_cat_Gone', 'appcontrol_cat_Gone_used'])
+    check('flush-gone: those tables taken out of pf (killed), not only emptied; the others kept',
+          sorted(fake.held), ['appcontrol_cat_Web', 'bogons'])
+    check('flush-gone: pf read once, not waited on - a rule the reload replaced holds its tables while its connections '
+          'are open (2026-11-29)', [c for c in fake.calls if c[:1] == ['-v']], [['-v', '-s', 'Tables']])
+    fake = FakePf({'appcontrol_cat_Gone': {'198.51.100.2'}}, fail=['kill'])
+    pf = tables.Pf(run=fake)
+    check('flush-gone: a kill pfctl refuses said, and the table not taken for killed', (tables.flush_gone(pf, config), pf.errors),
+          ([], ['pfctl -t appcontrol_cat_Gone -T kill: pfctl: Operation not permitted']))
+    check('flush-gone: config.xml not read - nothing taken out', tables.flush_gone(tables.Pf(run=FakePf(
+        {'appcontrol_cat_Gone': {'198.51.100.2'}})), os.path.join(tmp, 'none.xml')), [])
 
 
 # --------------------------------------------------------------------------------- the capture
