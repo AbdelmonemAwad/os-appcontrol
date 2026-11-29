@@ -1207,6 +1207,44 @@ with tempfile.TemporaryDirectory() as tmp:
           ([m for m in said if 'no interface' in m], [line.split(' -i ')[1].split()[0] for line in asked if line.startswith('tcpdump')]),
           (['no interface to watch: none is internal, and none is chosen in Settings'], ['em1']))
 
+# an interface chosen in Settings, then Apply (SIGHUP): followed at once, not at the next window's close - on the second
+# XGS 3300 (2026-11-29) the classifier moved to the interface chosen 31 s after the Apply
+with tempfile.TemporaryDirectory() as tmp:
+    kept_window = classify.WINDOW, classify.GRACE
+    classify.WINDOW, classify.GRACE = 60.0, 10.0
+    # an address from upstream: not internal, so not watched until it is chosen
+    opt1 = '<opt1><enable>1</enable><if>em2</if><ipaddr>dhcp</ipaddr></opt1>'
+
+    def chosen_then_apply():
+        path = os.path.join(tmp, 'config.xml')
+        text = open(path).read().replace('<apps>YouTube</apps>', '<apps>YouTube</apps><interfaces>opt1</interfaces>')
+        with open(path + '.new', 'w') as handle:
+            handle.write(text)
+        os.replace(path + '.new', path)
+        classify.reload_asked = True
+
+    apply_timer = threading.Timer(0.5, chosen_then_apply)
+    apply_timer.start()
+    try:
+        state, saved, rows, asked, held = service(tmp, TWO, YOUTUBE, YOUTUBE, stop_after=5, timeout=3,
+                                                  more_interfaces=opt1)
+    finally:
+        apply_timer.cancel()
+        classify.WINDOW, classify.GRACE = kept_window
+        classify.reload_asked = False
+    alive = []
+    for line in asked:
+        if line.startswith('tcpdump'):
+            try:
+                os.kill(int(line.rsplit('pid=', 1)[1]), 0)
+                alive.append(line.split(' -i ')[1].split()[0])
+            except OSError:
+                pass
+    check('an interface chosen, then Apply: followed at the SIGHUP, before any window closed - the one chosen started, '
+          'the other let go',
+          ([line.split(' -i ')[1].split()[0] for line in asked if line.startswith('tcpdump')], state.windows,
+           [(i['key'], i['device']) for i in saved['interfaces']], alive), (['em1', 'em2'], 0, [('opt1', 'em2')], []))
+
 # --------------------------------------------------------------------------- what the page reads
 import status                                                            # noqa: E402
 

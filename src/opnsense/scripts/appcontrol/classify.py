@@ -59,9 +59,10 @@ seconds at most; one seen to end (FIN or RST), or a UDP exchange of two packets,
 an application becomes blocked, those remembered as it are cut at once, and their servers put in its
 table the same way, so its block rule holds them before a new connection to them has to be named. What
 waits for a cut of an application no longer blocked is dropped. SIGHUP has the settings read again
-(rc.d appcontrol reload, the page's Apply): the blocked applications among them, the interfaces at the
-next window's close, the installed nDPI's catalogue as aliases.php last read it - without a restart,
-which would forget what is remembered.
+(rc.d appcontrol reload, the page's Apply): the blocked applications among them, the interfaces - an
+interface chosen since read from then, one no longer chosen let go, not at the next window's close - the
+installed nDPI's catalogue as aliases.php last read it - without a restart, which would forget what is
+remembered.
 
 RULES (phase 3). A block rule of the Rules tab blocks its application for the devices of its source
 alone - an interface's network, an alias, an address or a network, or every device but those of one of
@@ -1181,8 +1182,8 @@ def count_cut(state, answer, asked, now):
 def reread(state, config, catalogue_path, pf=None):
     """The settings read again (SIGHUP): the applications blocked among them - looked at here at once, with
     the aliases as config.xml has them now, and the sources of the block rules read again - and the installed
-    nDPI's catalogue as aliases.php last wrote it. The interfaces follow at the next window's close. [tables
-    to empty]: those of the applications blocked since (block())."""
+    nDPI's catalogue as aliases.php last wrote it. The interfaces are the caller's to follow, at once (serve()).
+    [tables to empty]: those of the applications blocked since (block())."""
     conf = tables.settings(config)
     if not conf['read']:
         state.fail('%s could not be read: the settings stay as they were' % config)
@@ -1340,6 +1341,13 @@ def serve(stop_after=None, now=time.time, reader=ndpi.NDPIREADER, tcpdump=TCPDUM
             for table in reread(state, config, catalogue_path, pf):
                 pf.flush(table)
             conf = state.conf
+            # The interfaces the settings say, followed now. At the next window's close, an interface chosen at
+            # Apply could wait 70 s or more to be read, and one no longer chosen be read that long still: on the
+            # second XGS 3300 (2026-11-29) the classifier moved from every interface to the one chosen 31 s after
+            # the Apply. A capture let go takes what it held of its open windows with it, as when its device goes.
+            watched = state.watched = interfaces(conf, config)
+            captures = follow(state, captures, watched, now(), tcpdump)
+            look(now())
             for problem in pf.errors:
                 state.fail(problem)
             pf.errors = []

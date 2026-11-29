@@ -121,7 +121,8 @@ itself on a lab XGS 3300 and XGS 136 - nDPI's runs, not this plugin's:
   what the host sees through BPF to the service's pipe. `-p` leaves the port as it is: on an XGS 136 a
   front port made promiscuous is a request to the switch's agent, and `ndpiReader` reading a port
   itself always makes it promiscuous. The interfaces are read again at each window's close, so one
-  assigned or switched on since is followed. A capture that stops - its device gone - is started again
+  assigned or switched on since is followed, and at Apply, so one chosen in Settings is read from then
+  and one no longer chosen is let go. A capture that stops - its device gone - is started again
   after 30 seconds, the wait doubled each time it stops again up to 10 minutes, and said when it stops
   and when it reads again;
 - **a connection's first packets** - the service keeps the first 16 packets of each connection, both
