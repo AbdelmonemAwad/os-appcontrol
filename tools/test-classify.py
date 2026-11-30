@@ -304,31 +304,18 @@ with tempfile.TemporaryDirectory() as tmp:
                      '</aliases></Alias></Firewall></OPNsense></opnsense>')
     fake = FakePf({'appcontrol_cat_Web': {'198.51.100.1'}, 'appcontrol_cat_Gone': {'198.51.100.2'},
                    'appcontrol_cat_Gone_used': {'198.51.100.3'}, 'bogons': {'192.0.2.0/24'}})
-    check('flush-gone: only a table of the plugin\'s whose alias is gone and no rule uses',
-          tables.flush_gone(tables.Pf(run=fake), config), ['appcontrol_cat_Gone'])
-    check('flush-gone: that table taken out of pf (killed), not only emptied; the others kept',
-          sorted(fake.held), ['appcontrol_cat_Gone_used', 'appcontrol_cat_Web', 'bogons'])
-
-    # the reload still loading: a table whose alias is gone is a rule's for the first two reads, then not -
-    # flush-gone reads pf again a second at a time and takes it out once no rule uses it (2026-11-20: left in pf)
-    class LatePf(FakePf):
-        reads = 0
-
-        def __call__(self, args):
-            if args[:3] == ['-v', '-s', 'Tables']:
-                LatePf.reads += 1
-                return 0, ''.join('-pa-%s--\t%s\n' % ('r' if t.endswith('_late') and LatePf.reads <= 2 else '-', t)
-                                  for t in sorted(self.held))
-            return FakePf.__call__(self, args)
-    fake = LatePf({'appcontrol_cat_Gone_late': {'198.51.100.4'}, 'appcontrol_cat_Web': {'198.51.100.1'}})
-    slept = []
-    check('flush-gone: a table a rule lets go of within the wait is taken out, after two seconds\' wait',
-          (tables.flush_gone(tables.Pf(run=fake), config, sleep=slept.append), len(slept)),
-          (['appcontrol_cat_Gone_late'], 2))
-    fake = FakePf({'appcontrol_cat_Gone_used': {'198.51.100.3'}})
-    slept = []
-    check('flush-gone: one a rule goes on using is left, after the wait (3 s here)',
-          (tables.flush_gone(tables.Pf(run=fake), config, wait=3, sleep=slept.append), len(slept)), ([], 3))
+    check('flush-gone: the tables of the plugin\'s whose alias is gone, one a rule still holds among them',
+          tables.flush_gone(tables.Pf(run=fake), config), ['appcontrol_cat_Gone', 'appcontrol_cat_Gone_used'])
+    check('flush-gone: those tables taken out of pf (killed), not only emptied; the others kept',
+          sorted(fake.held), ['appcontrol_cat_Web', 'bogons'])
+    check('flush-gone: pf read once, not waited on - a rule the reload replaced holds its tables while its connections '
+          'are open (2026-11-29)', [c for c in fake.calls if c[:1] == ['-v']], [['-v', '-s', 'Tables']])
+    fake = FakePf({'appcontrol_cat_Gone': {'198.51.100.2'}}, fail=['kill'])
+    pf = tables.Pf(run=fake)
+    check('flush-gone: a kill pfctl refuses said, and the table not taken for killed', (tables.flush_gone(pf, config), pf.errors),
+          ([], ['pfctl -t appcontrol_cat_Gone -T kill: pfctl: Operation not permitted']))
+    check('flush-gone: config.xml not read - nothing taken out', tables.flush_gone(tables.Pf(run=FakePf(
+        {'appcontrol_cat_Gone': {'198.51.100.2'}})), os.path.join(tmp, 'none.xml')), [])
 
 
 # --------------------------------------------------------------------------------- the capture
@@ -367,6 +354,51 @@ flows = capture.Flows('lan', 60, T0)
 for ts, rec, wire in packets:
     flows.packet(stream.linktype, ts, rec, wire)
 check('the ClientHello\'s segments the other way round: the same JA4', list(flows.table.values())[0].ja4, pcapgen.CHROME_JA4)
+
+
+def echoed(packets, gap=0.00003, ttl_less=1):
+    """Each packet captured twice, as on an interface a connection is routed back out of (a gateway on
+    the clients' own network): the second with other MACs, its TTL less by ttl_less, IPv4's checksum
+    changed."""
+    out = []
+    for ts, fr in packets:
+        out.append((ts, fr))
+        b = bytearray(fr)
+        b[0:12] = b'\x02\x00\x00\x00\x99\x32' + bytes(b[6:12])
+        if b[12:14] == b'\x08\x00':
+            b[22] = (b[22] - ttl_less) & 0xff
+            b[24:26] = b'\x12\x34'
+        else:
+            b[21] = (b[21] - ttl_less) & 0xff
+        out.append((ts + gap, bytes(b)))
+    return out
+
+
+def read_all(packets):
+    stream, got = stream_of(packets)
+    flows = capture.Flows('lan', 60, T0)
+    for ts, rec, wire in got:
+        flows.packet(stream.linktype, ts, rec, wire)
+    return flows
+
+
+conn6 = pcapgen.tcp_connection(T0 + 1, '2001:db8::10', 50001, '2001:db8:1::10', 443, hello,
+                               server_data=b'\x16\x03\x03' + b'x' * 40)
+for label, conn_e in (('IPv4', conn), ('IPv6', conn6)):
+    plain, twice = read_all(conn_e), read_all(echoed(conn_e))
+    fp, ft = list(plain.table.values())[0], list(twice.table.values())[0]
+    check('%s, every packet routed back out of the interface it came in on: the echoes neither kept nor '
+          'counted, the records kept as when it was captured once, its ClientHello read' % label,
+          (twice.echoes, len(twice.table), ft.kept, ft.packets,
+           [bytes(r) for r in twice.windows[ft.window].records] == [bytes(r) for r in plain.windows[fp.window].records],
+           ft.ja4),
+          (len(conn_e), 1, fp.kept, fp.packets, True, pcapgen.CHROME_JA4))
+for label, packets in (('sent again with the TTL it had', echoed(conn, ttl_less=0)),
+                       ('a copy later than ECHO_GAP', echoed(conn, gap=capture.ECHO_GAP * 2))):
+    fl = read_all(packets)
+    check('not an echo: %s - counted as the connection\'s own' % label,
+          (fl.echoes, list(fl.table.values())[0].packets), (0, len(packets)))
+check('echo_mark: none for a frame that is not Ethernet', capture.echo_mark(0, b'\0' * 64), None)
 
 
 def one(packets, since=T0, seconds=60, linktype=1):
@@ -1174,6 +1206,44 @@ with tempfile.TemporaryDirectory() as tmp:
     check('no interface to watch when the service began: said, and the one switched on since followed at a window\'s close',
           ([m for m in said if 'no interface' in m], [line.split(' -i ')[1].split()[0] for line in asked if line.startswith('tcpdump')]),
           (['no interface to watch: none is internal, and none is chosen in Settings'], ['em1']))
+
+# an interface chosen in Settings, then Apply (SIGHUP): followed at once, not at the next window's close - on the second
+# XGS 3300 (2026-11-29) the classifier moved to the interface chosen 31 s after the Apply
+with tempfile.TemporaryDirectory() as tmp:
+    kept_window = classify.WINDOW, classify.GRACE
+    classify.WINDOW, classify.GRACE = 60.0, 10.0
+    # an address from upstream: not internal, so not watched until it is chosen
+    opt1 = '<opt1><enable>1</enable><if>em2</if><ipaddr>dhcp</ipaddr></opt1>'
+
+    def chosen_then_apply():
+        path = os.path.join(tmp, 'config.xml')
+        text = open(path).read().replace('<apps>YouTube</apps>', '<apps>YouTube</apps><interfaces>opt1</interfaces>')
+        with open(path + '.new', 'w') as handle:
+            handle.write(text)
+        os.replace(path + '.new', path)
+        classify.reload_asked = True
+
+    apply_timer = threading.Timer(0.5, chosen_then_apply)
+    apply_timer.start()
+    try:
+        state, saved, rows, asked, held = service(tmp, TWO, YOUTUBE, YOUTUBE, stop_after=5, timeout=3,
+                                                  more_interfaces=opt1)
+    finally:
+        apply_timer.cancel()
+        classify.WINDOW, classify.GRACE = kept_window
+        classify.reload_asked = False
+    alive = []
+    for line in asked:
+        if line.startswith('tcpdump'):
+            try:
+                os.kill(int(line.rsplit('pid=', 1)[1]), 0)
+                alive.append(line.split(' -i ')[1].split()[0])
+            except OSError:
+                pass
+    check('an interface chosen, then Apply: followed at the SIGHUP, before any window closed - the one chosen started, '
+          'the other let go',
+          ([line.split(' -i ')[1].split()[0] for line in asked if line.startswith('tcpdump')], state.windows,
+           [(i['key'], i['device']) for i in saved['interfaces']], alive), (['em1', 'em2'], 0, [('opt1', 'em2')], []))
 
 # --------------------------------------------------------------------------- what the page reads
 import status                                                            # noqa: E402

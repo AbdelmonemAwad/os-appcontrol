@@ -24,6 +24,13 @@ server name (SNI), the first ALPN and the JA4 fingerprint, as FoxIO's JA4 specif
 What was put together is let go once the connection has its KEEP packets or its window closes. QUIC's
 ClientHello is encrypted and is not read here.
 
+A packet routed back out of the interface it came in on - to a gateway or a host on the same network
+as its sender - is captured twice: as it came in, and as it went out with its TTL (hop limit) one less.
+The second is an echo: the same IP packet but for its TTL and IPv4's header checksum, within ECHO_GAP
+of the first. It is counted as an echo and neither followed nor kept, so a connection's first KEEP
+packets - and ndpiReader's first 8 - are its own and not each one twice. A packet sent again (a
+retransmission) leaves with the TTL it had and is no echo.
+
 A packet's time is tcpdump's, the wall clock's. Each connection keeps beside it the time of its first
 packet on the monotonic clock as well (began), which pf's age of a state is counted on: a cut compares
 the two, and a clock that steps leaves them as they were.
@@ -39,6 +46,8 @@ import time
 KEEP = 16                       # packets kept of each connection, both ways together
 MAX_RECORD = 262144             # the largest packet tcpdump writes with -s 0
 HELLO_MAX = 16389               # a ClientHello in one TLS record: 5 bytes of header and 16 KiB
+ECHO_GAP = 0.01                 # seconds: a packet's echo out of the same interface comes within this
+ECHOES = 4                      # the last packets of a connection an echo is looked for among
 
 TCP, UDP, ICMP, ICMP6 = 6, 17, 1, 58
 FIN, SYN, RST, ACK = 0x01, 0x02, 0x04, 0x10
@@ -210,6 +219,28 @@ def _l4(data, proto, src, dst, at, end):
     return (proto, src, 0, dst, 0, 0, 0, 0, 0)
 
 
+def echo_mark(linktype, record):
+    """(mark, TTL) of an Ethernet frame's IP packet - a hash of its bytes but for the TTL (hop limit)
+    and IPv4's header checksum, which a router changes, up to the IP length - or None."""
+    if linktype != ETHERNET:
+        return None
+    off = 30
+    size = len(record)
+    if size < off:
+        return None
+    kind = (record[off - 2] << 8) | record[off - 1]
+    while kind in (0x8100, 0x88a8, 0x9100) and size >= off + 4:
+        kind = (record[off + 2] << 8) | record[off + 3]
+        off += 4
+    if kind == 0x0800 and size >= off + 20:
+        end = min(off + ((record[off + 2] << 8) | record[off + 3]), size)
+        return hash((bytes(record[off:off + 8]), record[off + 9], bytes(record[off + 12:end]))), record[off + 8]
+    if kind == 0x86dd and size >= off + 40:
+        end = min(off + 40 + _U16.unpack_from(record, off + 4)[0], size)
+        return hash((bytes(record[off:off + 7]), bytes(record[off + 8:end]))), record[off + 7]
+    return None
+
+
 def address(raw):
     """An address as text, spelt as ndpi.canonical() spells a row's, so the two meet."""
     return ipaddress.ip_address(bytes(raw)).compressed
@@ -225,7 +256,7 @@ def flow_key(proto, a, a_port, b, b_port):
 class Flow:
     __slots__ = ('key', 'proto', 'client', 'server', 'started', 'first', 'began', 'last', 'packets', 'bytes',
                  'window', 'kept', 'keep', 'cut', 'ended', 'iface', 'client_raw', 'syn_seq', 'segments',
-                 'hello_done', 'sni', 'alpn', 'ja4')
+                 'hello_done', 'sni', 'alpn', 'ja4', 'echo')
 
     def __init__(self, proto, client, server, started, ts, window, iface, client_raw, keep, began=None):
         self.proto = proto
@@ -246,6 +277,7 @@ class Flow:
         self.segments = None
         self.hello_done = proto != TCP
         self.sni = self.alpn = self.ja4 = None
+        self.echo = ()                          # (mark, TTL, time) of its last packets kept, for their echoes
         self.key = flow_key(proto, client[0], client[1], server[0], server[1])
 
 
@@ -292,6 +324,7 @@ class Flows:
         self.late = 0                   # packets of a window already closed when they were read
         self.unread = 0                 # packets with no IP header read here
         self.not_followed = 0           # connections begun past a window's limits
+        self.echoes = 0                 # packets that were an echo of one just read (ECHO_GAP)
         self.offset = time.time() - time.monotonic()
 
     def window_of(self, ts):
@@ -314,6 +347,15 @@ class Flows:
             # the same two ends begin again - the old connection ended, or was judged with its window:
             # a new connection, judged on its own
             flow = None
+        mark = None
+        if flow is None or (flow.keep and flow.kept < KEEP):
+            mark = echo_mark(linktype, record)
+        if mark is not None and flow is not None:
+            for seen, ttl, at in flow.echo:
+                if seen == mark[0] and mark[1] < ttl and 0 <= ts - at <= ECHO_GAP:
+                    # the packet just read, routed back out of this interface: not the connection's own
+                    self.echoes += 1
+                    return
         if flow is None:
             index = self.window_of(ts)
             if self.closed_until is not None and index <= self.closed_until:
@@ -367,6 +409,8 @@ class Flows:
             win.records.append(record)
             win.kept_bytes += len(record)
             flow.kept += 1
+            if mark is not None:
+                flow.echo = flow.echo[1 - ECHOES:] + ((mark[0], mark[1], ts),)
             if not flow.hello_done and (src, sport) == flow.client_raw:
                 if flags & SYN:
                     flow.syn_seq = seq

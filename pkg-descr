@@ -30,6 +30,10 @@ firewall or its own networks. Suricata tests each new rules file first,
 and the lines follow their sources as they change. The tab says what each
 rule does against what the last Apply put in force.
 
+The Applications tab lists the rules of Firewall: Rules that send an
+application's or a category's table by a gateway, whether pf holds each
+with its gateway, and whether a connection in hardware keeps it.
+
 Plugin Changelog
 ================
 

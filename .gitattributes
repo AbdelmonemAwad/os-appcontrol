@@ -31,6 +31,8 @@ tools/pcapgen.py export-ignore
 tools/test-aliases.php export-ignore
 tools/test-classify.py export-ignore
 tools/test-cut.py export-ignore
+tools/test-gateways-page.js export-ignore
+tools/test-gateways.py export-ignore
 tools/test-install.py export-ignore
 tools/test-model.php export-ignore
 tools/test-mvc.php export-ignore

@@ -13,9 +13,12 @@ use OPNsense\Core\Backend;
 
 class ServiceController extends ApiControllerBase
 {
-    private function json($action)
+    private function json($action, $params = null)
     {
-        $result = json_decode((string)(new Backend())->configdRun('appcontrol ' . $action), true);
+        $backend = new Backend();
+        $text = $params === null ? $backend->configdRun('appcontrol ' . $action) :
+            $backend->configdpRun('appcontrol ' . $action, $params);
+        $result = json_decode((string)$text, true);
         return is_array($result) ? $result : ['error' => gettext('No answer could be read.')];
     }
 
@@ -109,6 +112,82 @@ class ServiceController extends ApiControllerBase
             ];
         }
         return $this->searchRecordsetBase($rows, ['name', 'server', 'server_name', 'ja4']);
+    }
+
+    /**
+     * whether a connection in hardware keeps the gateway of its rule, for the line under the grid of the
+     * rules with a gateway: gateways.py asked for the hardware alone, sysctl, not config.xml or pf's rules
+     */
+    public function gatewaysAction()
+    {
+        return $this->json('gateways', ['hardware']);
+    }
+
+    /**
+     * the grid of the rules with a gateway that name this plugin's tables, in pf's order: each with
+     * the tables it names, its gateway, what pf holds of it and what keeps it from sending by its
+     * gateway; the link to it on its own page
+     */
+    public function searchGatewaysAction()
+    {
+        $states = ['in_force', 'no_route', 'not_loaded', 'unknown', 'off', 'not_pass', 'family', 'table_off', 'older'];
+        $problems = ['side', 'gateway_off', 'one_family', 'shadowed'];
+        $rows = [];
+        foreach (($this->json('gateways')['rules'] ?? []) as $rule) {
+            if (!is_array($rule)) {
+                continue;
+            }
+            $tables = [];
+            foreach ((array)($rule['tables'] ?? []) as $table) {
+                if (is_array($table)) {
+                    $tables[] = [
+                        'name' => (string)($table['name'] ?? ''),
+                        'side' => ($table['side'] ?? '') === 'destination' ? 'destination' : 'source',
+                        'inverted' => !empty($table['inverted']),
+                        'enabled' => !empty($table['enabled']),
+                    ];
+                }
+            }
+            $id = (string)($rule['id'] ?? '');
+            $new = ($rule['store'] ?? '') === 'rules';
+            $rows[] = [
+                'order' => count($rows),
+                'id' => $id,
+                'store' => $new ? 'rules' : 'filter',
+                'description' => (string)($rule['description'] ?? ''),
+                /* its interfaces as OPNsense's pages name them, else their keys */
+                'interfaces' => implode(', ', array_map('strval', (array)($rule['interface_names'] ?? $rule['interfaces'] ?? []))),
+                'family' => (string)($rule['family'] ?? ''),
+                'gateway' => (string)($rule['gateway'] ?? ''),
+                'gateway_kind' => ($rule['gateway_kind'] ?? '') === 'group' ? 'group' : '',
+                'tables' => $tables,
+                'names' => implode(', ', array_column($tables, 'name')),
+                'state' => in_array($rule['state'] ?? '', $states, true) ? $rule['state'] : 'unknown',
+                'problems' => array_values(array_intersect($problems, (array)($rule['problems'] ?? []))),
+                'states' => isset($rule['states']) ? (int)$rule['states'] : null,
+                'packets' => isset($rule['packets']) ? (int)$rule['packets'] : null,
+                'bytes' => isset($rule['bytes']) ? (int)$rule['bytes'] : null,
+                /* the rule on its own page: Firewall: Rules by its uuid, an older one on the migration page */
+                'href' => $new && preg_match('/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i', $id) ?
+                    '/ui/firewall/filter#' . $id : '/ui/firewall/migration',
+                /* the earlier pass rule that takes its connections first: its description, linked by its uuid alone */
+                'shadowed_by' => $this->earlierRule($rule['shadowed_by'] ?? null),
+            ];
+        }
+        return $this->searchRecordsetBase($rows, ['description', 'interfaces', 'gateway', 'names'], 'order');
+    }
+
+    /**
+     * the earlier rule gateways.py says takes a rule's connections first, for the grid: its description and its
+     * link - Firewall: Rules by a uuid alone - or null when there is none or it is not one of Firewall: Rules
+     */
+    private function earlierRule($earlier)
+    {
+        $id = is_array($earlier) ? (string)($earlier['id'] ?? '') : '';
+        if (!preg_match('/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i', $id)) {
+            return null;
+        }
+        return ['description' => (string)($earlier['description'] ?? ''), 'href' => '/ui/firewall/filter#' . $id];
     }
 
     /**
