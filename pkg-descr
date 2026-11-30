@@ -37,6 +37,10 @@ with its gateway, and whether a connection in hardware keeps it.
 Plugin Changelog
 ================
 
+1.0.1
+
+* Phase 4: an application or a category sent by a gateway of its own
+
 1.0.0
 
 * Initial release
