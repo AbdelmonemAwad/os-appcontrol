@@ -53,8 +53,8 @@ Knowing which application a connection belongs to - with the open nDPI library -
 > **The fourth part, written 2026-11-20~~, not yet run on an appliance~~:** a rule's gateway by application -
 > the rules of Firewall: Rules that send an application's or a category's table by a gateway, shown with
 > what pf holds of each and whether a connection in hardware keeps its rule's gateway. The plugin writes
-> no rule. It ran on the second XGS 3300 and the XGS 136 on 2026-11-22 and 2026-11-29, and on the second
-> XGS 3300 again on 2026-11-30 after that lab's fixes: what was run is under
+> no rule. It ran on the second XGS 3300 and the XGS 136 on 2026-11-22 and 2026-11-29, and on both
+> again on 2026-11-30 after that lab's fixes: what was run is under
 > [What is tested](#what-is-tested).
 
 <p align="center"><b>Contents:</b> <a href="#what-it-does">What it does</a> &middot; <a href="#how-a-connection-is-named">How a connection is named</a> &middot; <a href="#how-an-application-is-blocked">How an application is blocked</a> &middot; <a href="#how-a-rule-of-the-rules-tab-acts">How a rule of the Rules tab acts</a> &middot; <a href="#a-rules-gateway-by-application">A rule's gateway by application</a> &middot; <a href="#not-yet-and-why">Not yet, and why</a> &middot; <a href="#what-is-tested">What is tested</a> &middot; <a href="#installation">Installation</a> &middot; <a href="#updates">Updates</a> &middot; <a href="#where-it-fits">Where it fits</a> &middot; <a href="#licence">Licence</a></p>
@@ -1139,9 +1139,30 @@ meets it - the lab's own hosts on the LAN bridge as the far end, the box put bac
   of each plugin's: `uninstall.sh` took 5.0 s (35 s on 2026-11-29) and left no table of the plugin's in `pfctl -s Tables`;
   the held ones left pf once their connections ended.
 
+On the XGS 136 on 2026-11-30, from this branch after those fixes, with os-useridentity's, as a user meets
+it - the installs found on the box removed by their own `uninstall.sh` first (4 s each, nothing left),
+the lab's own hosts on the LAN bridge, the box put back as found after it, `verify.sh` 15 passed, 0 failed,
+1 worth a look as at the start; run twice the same day, the second time after a fix to the lab's own
+steps, with the same results:
+
+- **the install** - `install.sh` exiting 0 in 7 s, the page compiled with its phrases, a rule any to
+  `appcontrol_Zoom` by the lab's gateway in force with one IPv4 route-to line;
+- **the interfaces at Apply** - the capture moved to the one interface chosen 0.4 s after Apply's reload
+  (0.6 s the second time), before the next window closed; a ClientHello naming zoom.us then put its
+  server in `appcontrol_Zoom` 26 s later (36 s), named and not guessed, the echoes counted;
+- **a rule shadowed** - a rule of each plugin's below the default LAN rule: configd and the page's API
+  both said each in force with the problem shadowed, that rule's description and its link, and a new
+  connection to each table went by the main route (208,400 bytes, none by the gateway) under the default
+  rule's label. Above it, none said, and a new connection went by the gateway under the lab rule's own
+  label (208,442 and 208,400 bytes). At the default rule's own sequence pf held one lab rule before it
+  and the other after it: the page said shadowed for the second alone, and the connections went so;
+- **the removal with tables held** - four connections, two under each of two rules taken out, one rule
+  of each plugin's: `uninstall.sh` took 4.7 s (4.4 s) and left no table of the plugin's in
+  `pfctl -s Tables`; the held ones left pf within 90 s, once their connections ended.
+
 Not run for the fourth part: a connection in hardware through the XGS 136 by a rule's gateway - it needs a
-second test address on the lab's link to the XGS 136; the fixes of 2026-11-29 on the XGS 136 - it did not
-answer over the lab's link after another lab's reboot on 2026-11-30; the install and removal on a plain
+second test address on the lab's link to the XGS 136; ~~the fixes of 2026-11-29 on the XGS 136 - it did not
+answer over the lab's link after another lab's reboot on 2026-11-30;~~ the install and removal on a plain
 OPNsense - its lab VM was not started; and the page in a browser (the pictures, taken with the others).
 
 ## Installation
