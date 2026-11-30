@@ -46,13 +46,16 @@ Knowing which application a connection belongs to - with the open nDPI library -
 > names the installed nDPI knows the application by, as nDPI matches them, or its protocol when Suricata
 > reads that protocol itself, on a device's way to the internet alone. After its review, each finding was
 > fixed the same day. Its checks ran away from an appliance, and it ran on the second XGS 3300, the XGS 136
-> and a plain OPNsense the same day, the 136's boot still to come: what was run is under
+> and a plain OPNsense the same day, ~~the 136's boot still to come~~ and the XGS 136's boot on 2026-11-29:
+> what was run is under
 > [What is tested](#what-is-tested).
 >
-> **The fourth part, written 2026-11-20, not yet run on an appliance:** a rule's gateway by application -
+> **The fourth part, written 2026-11-20~~, not yet run on an appliance~~:** a rule's gateway by application -
 > the rules of Firewall: Rules that send an application's or a category's table by a gateway, shown with
 > what pf holds of each and whether a connection in hardware keeps its rule's gateway. The plugin writes
-> no rule. What was run is under [What is tested](#what-is-tested).
+> no rule. It ran on the second XGS 3300 and the XGS 136 on 2026-11-22 and 2026-11-29, and on the second
+> XGS 3300 again on 2026-11-30 after that lab's fixes: what was run is under
+> [What is tested](#what-is-tested).
 
 <p align="center"><b>Contents:</b> <a href="#what-it-does">What it does</a> &middot; <a href="#how-a-connection-is-named">How a connection is named</a> &middot; <a href="#how-an-application-is-blocked">How an application is blocked</a> &middot; <a href="#how-a-rule-of-the-rules-tab-acts">How a rule of the Rules tab acts</a> &middot; <a href="#a-rules-gateway-by-application">A rule's gateway by application</a> &middot; <a href="#not-yet-and-why">Not yet, and why</a> &middot; <a href="#what-is-tested">What is tested</a> &middot; <a href="#installation">Installation</a> &middot; <a href="#updates">Updates</a> &middot; <a href="#where-it-fits">Where it fits</a> &middot; <a href="#licence">Licence</a></p>
 
@@ -417,7 +420,8 @@ writes no such rule: its tables are aliases, and a rule names them like any othe
   an hour unseen by default: into a tunnel, or out of it. The page's note says so.
 - **in hardware** - where os-xgs-npu offloads a connection, its driver keeps the rule's gateway since
   os-xgs-npu #1184, measured there on the second XGS 3300 on 2026-11-17 (2.38 GB by the rule's gateway,
-  none by the main route) and not on the XGS 136. A driver before it takes a connection in hardware by
+  none by the main route), and with this plugin's rules there on 2026-11-29 ([What is
+  tested](#what-is-tested)); not on the XGS 136. A driver before it takes a connection in hardware by
   the main route, whatever its rule: the page says which is loaded. The driver's counts under the grid
   are its own: connections made with the next hop of a rule - route-to or reply-to, of any rule, not
   these rules alone - and the times one was left to the host, since the driver was loaded.
@@ -513,7 +517,8 @@ writes no such rule: its tables are aliases, and a rule names them like any othe
   can take loaded, and it alerted on TLS, QUIC, DNS, HTTP and SSH and dropped in IPS mode ([What is
   tested](#what-is-tested)). Not run there: the other protocols of the 22 one by one, an interface group as
   a source (no OpenVPN or WireGuard instance on the lab's boxes), what a reload of many lines costs on a
-  busy firewall, and the XGS 136's boot, which follows. The checks here run no Suricata: none could be run
+  busy firewall~~, and the XGS 136's boot, which follows~~; the XGS 136's boot ran on 2026-11-29. The checks
+  here run no Suricata: none could be run
   where they were written, and a check of a Suricata of the runner's, with a `suricata.yaml` guessed at,
   would judge another build and other parsers than the firewall's own test does.
 - **a pass rule** - a rule letting a device through what *Blocked applications* blocks for every device is
@@ -551,14 +556,18 @@ writes no such rule: its tables are aliases, and a rule names them like any othe
 - **packets, not connections** - what the rules stopped is pf's count of packets, since the rules were
   last loaded: one try of a connection is several. The rule drops; a client is not told, and waits for
   its own timeout.
-- **a rule's gateway by application, on an appliance** - not measured yet: the fourth part has run on
-  no appliance, and os-xgs-npu's driver that keeps a rule's gateway in hardware was measured on the
-  second XGS 3300 alone.
+- **a rule's gateway by application, in hardware on the XGS 136** - ~~not measured yet: the fourth part
+  has run on no appliance, and~~ measured in hardware on the second XGS 3300 on 2026-11-29; on the XGS
+  136 at pf's level alone, with the lab's own hosts on its LAN bridge, which no connection through its
+  coprocessor reaches - that needs a second test address on the lab's link to the XGS 136. os-xgs-npu's
+  driver that keeps a rule's gateway in hardware is so measured on the second XGS 3300 alone.
 - **the first connection to a server** - it takes the main route: its server joins the table only once
   nDPI has named it ([above](#a-rules-gateway-by-application)).
-- **a table a gateway rule names, filled from a name a device wrote** - not measured yet: an address
-  put in an application's table by a name sent to it, and then routed by the rule's gateway for every
-  device. A gateway rule's table does not wait for the resolver as a blocked one does.
+- **a table a gateway rule names, filled from a name a device wrote** - ~~not measured yet~~ measured on
+  2026-11-29 on both appliances: an address put in an application's table by a name sent to it - a
+  ClientHello naming zoom.us - and then routed by the rule's gateway for every device. It is how the
+  table is filled, not a fault: a gateway rule's table does not wait for the resolver as a blocked one
+  does.
 - **at line rate** - the service reads at most 2,000,000 packets an interface in a window - the rest
   waits - and follows at most 100,000 connections begun in one window, keeping 32 MiB of their packets;
   the page says how many windows were cut short. Its cost was measured at 941 Mbit/s (below); the rate
@@ -1003,7 +1012,12 @@ makes, each box put back as found after it:
 - **the page** (the second XGS 3300) - every phrase the pictures show in the installed page (17 of 17).
 
 Not run: an interface group as a source (point 12) - no OpenVPN or WireGuard instance on the lab's boxes to
-group; the XGS 136's boot, which follows; and its page in a browser (the pictures, taken with the others).
+group; ~~the XGS 136's boot, which follows;~~ and its page in a browser (the pictures, taken with the others).
+
+The XGS 136's boot (point 17) ran on 2026-11-29, from this plugin's 1.0.0 installed by its `install.sh`,
+with the base rule applied: after the reboot `suricata.json` was written again, the rules file was kept as
+it was (the same md5), the classifier's start was in the system log and `installed_rules.yaml` listed the
+file; 8 minutes after the boot the platform showed no fault.
 
 On 2026-11-20, from the branch of the fourth part, away from an appliance - its checks, run under Python
 3.14, PHP 8.5 and node 24:
@@ -1036,12 +1050,59 @@ On 2026-11-20, from the branch of the fourth part, away from an appliance - its 
   pyflakes, `sh -n`, XML and JSON, nothing private, no Arabic in the code, the copyright line, and the
   page kit.
 
+On the appliances on 2026-11-22, from this branch before the fix below, with os-useridentity's third part,
+as a user meets it - both plugins installed by their `install/install.sh` on a box without them, a gateway
+added for the lab and the lab's own hosts on the LAN bridge (a client, the main route's next hop and the
+gateway's), each box put back as found after it:
+
+- **the install** - `install.sh` exiting 0 with nDPI brought by it, `configctl appcontrol gateways` giving
+  JSON, the hardware line alone - the driver of each keeping a rule's gateway - and the page compiled with
+  its phrases - on the second XGS 3300 and the XGS 136;
+- **a rule any to `appcontrol_Zoom` by the lab's gateway** - in force, its interface by its name, route-to
+  on its label in pf - on both; the table in the source said (the second XGS 3300);
+- **traffic by an application's gateway, at pf's level** - on the second XGS 3300, a client on the bench
+  network sent a ClientHello naming zoom.us: its server joined `appcontrol_Zoom` 44 s after it (16 s a
+  second time), a connection opened before kept the main route (62,520 bytes more by it, none by the
+  gateway), a new one went by the gateway (208,400 bytes), and nothing was cut. On the XGS 136, the table
+  filled by pfctl in the classifier's stead: an open connection kept the main route, a new one went by
+  the gateway (208,400 bytes), the grid gave 1 state and 386 packets, and with the address taken out a
+  new connection took the main route;
+- **the page's API** - the grid in pf's order, the interfaces by their names, the states and problems as
+  configd gives them, 1 state and 400 packets after a connection (the second XGS 3300);
+- **the removal** - `uninstall.sh` exiting 0 on both, nDPI removed by it, nothing of the plugin's left.
+
+Not passed that day: the classifier never put the server in the table on the XGS 136, nor on the second
+XGS 3300 with the gateway on the clients' own network - nDPI only guessed TLS; and on the XGS 136 a rule
+the default LAN rule shadowed was said in force. Both are fixed below.
+
 Found by the lab of 2026-11-22 on the second XGS 3300 and fixed in this branch: a connection routed back
 out of the interface it came in on - to a gateway on the clients' own network - was read twice by the
 capture, so nDPI only guessed a ClientHello in two segments and its server joined no table
 ([above](#how-a-connection-is-named)). `tools/test-classify.py`, 297 checks now, 5 of them new: such a
 connection over IPv4 and IPv6 kept and counted as when captured once, its ClientHello read; a packet sent
 again with the TTL it had, and a copy later than 10 ms, the connection's own.
+
+On the appliances on 2026-11-29, from this branch with that fix and before the fixes below, with
+os-useridentity's third part and os-xgs-npu 0.2.0-alpha.1.3 as XGS: Updates installs it, as a user meets
+it - the installs of 2026-11-22 removed by their own `uninstall.sh` first, each box put back as found
+after it, os-xgs-npu's `verify.sh` as at the start (10 passed, 0 failed, 1 worth a look on the second XGS
+3300; 15, 0 and 1 on the XGS 136):
+
+- **in hardware** (the second XGS 3300, the client on the bench network, the far end beyond the box on
+  the XGS 136) - a rule any to `appcontrol_Zoom` by the box's gateway to the XGS 136, in force. A 60 s
+  connection opened before the server was in the table kept the main route to its end (887.2 Mbit/s,
+  all of it on the main route's link). A ClientHello naming zoom.us put the server in the table 30 s
+  after it; the next 20 s connection went by the gateway at 919.2 Mbit/s - 2,403,706,304 bytes on the
+  gateway's link at the far end, none on the main route's - its 2 flows in hardware and the driver's
+  count of connections by a rule's next hop 2 more. Nothing was cut; the table in the source said;
+- **a name a device wrote, on the XGS 136's LAN bridge** (the lab's hosts, pf's level) - a ClientHello
+  naming zoom.us to a server that sent no ServerHello put it in `appcontrol_Zoom` 8 s after it, named
+  and not guessed, with the echoes counted (21, then 36): the case that failed there on 2026-11-22. With
+  the classifier filling the table, a connection opened before kept the main route, also a minute later,
+  nothing cut; a new one went by the gateway (208,560 bytes, 160 by the main route), the grid giving 1
+  state, 400 packets and 324,800 bytes; with the server taken out, a new one took the main route;
+- **the removal** - `uninstall.sh` exiting 0 on both, nDPI removed by it; on the second XGS 3300 a table
+  was left in pf (below).
 
 Found by the lab of 2026-11-29 and fixed in this branch, checked away from an appliance:
 
@@ -1060,6 +1121,28 @@ Found by the lab of 2026-11-29 and fixed in this branch, checked away from an ap
   says so and links that rule ([above](#a-rules-gateway-by-application)). `tools/test-gateways.py` 61
   checks, 10 of them new; `tools/test-gateways-page.js` 29; `tools/test-mvc.php` 36; one string new to
   `source.json`, its Arabic in opnsense-arabic.
+
+On the second XGS 3300 on 2026-11-30, from this branch after those fixes, with os-useridentity's, as a user
+meets it - the lab's own hosts on the LAN bridge as the far end, the box put back as found after it,
+`verify.sh` 10 passed, 0 failed, 1 worth a look as at the start:
+
+- **the interfaces at Apply** - status.json went from the 9 interfaces read with no settings to the one
+  chosen 0.4 s after Apply's reload, 33.1 s before the next window would have closed; a ClientHello
+  naming zoom.us then put its server in `appcontrol_Zoom` 42 s later, named and not guessed;
+- **a rule shadowed** - four rules, two of each plugin's, on the LAN and on the bench network, put below
+  their interface's broad pass rule: configd and the page's API both said each in force with the problem
+  shadowed, that rule's description and its link; moved above it, none;
+- **Apply with a table held** - two connections still held `appcontrol_Zoom` by a gateway rule taken out;
+  with Zoom no longer chosen, Apply's `configctl appcontrol flush` killed the table, and `pfctl -s Tables`
+  no longer listed it while the connections went on;
+- **the removal with tables held** - four connections, two under each of two rules taken out, one rule
+  of each plugin's: `uninstall.sh` took 5.0 s (35 s on 2026-11-29) and left no table of the plugin's in `pfctl -s Tables`;
+  the held ones left pf once their connections ended.
+
+Not run for the fourth part: a connection in hardware through the XGS 136 by a rule's gateway - it needs a
+second test address on the lab's link to the XGS 136; the fixes of 2026-11-29 on the XGS 136 - it did not
+answer over the lab's link after another lab's reboot on 2026-11-30; the install and removal on a plain
+OPNsense - its lab VM was not started; and the page in a browser (the pictures, taken with the others).
 
 ## Installation
 
