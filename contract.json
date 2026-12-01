@@ -1,0 +1,113 @@
+{
+  "contract": 1,
+  "plugin": "os-appcontrol",
+  "scanned": "26.7.10",
+  "files": [
+    "/usr/local/etc/rc.configure_plugins",
+    "/usr/local/etc/rc.d/configd",
+    "/usr/local/opnsense/mvc/app/views/layout_partials/base_dialog.volt",
+    "/usr/local/opnsense/mvc/app/views/layout_partials/base_form.volt",
+    "/usr/local/opnsense/mvc/script/load_phalcon.php",
+    "/usr/local/opnsense/mvc/script/run_migrations.php",
+    "/usr/local/opnsense/scripts/firmware/register.php"
+  ],
+  "runtime": [
+    "/usr/local/bin/suricata",
+    "/usr/local/etc/suricata/opnsense.rules",
+    "/usr/local/etc/suricata/rules",
+    "/usr/local/etc/suricata/suricata.yaml",
+    "/usr/local/sbin/configctl",
+    "/var/run/suricata.pid"
+  ],
+  "classes": {
+    "OPNsense\\Base\\ApiControllerBase": [
+      "searchRecordsetBase"
+    ],
+    "OPNsense\\Base\\ApiMutableModelControllerBase": [
+      "addBase",
+      "delBase",
+      "getBase",
+      "getModel",
+      "searchBase",
+      "setBase",
+      "toggleBase"
+    ],
+    "OPNsense\\Base\\BaseModel": [
+      "performValidation"
+    ],
+    "OPNsense\\Base\\FieldTypes\\ArrayField": [],
+    "OPNsense\\Base\\FieldTypes\\BooleanField": [],
+    "OPNsense\\Base\\FieldTypes\\DescriptionField": [],
+    "OPNsense\\Base\\FieldTypes\\IntegerField": [],
+    "OPNsense\\Base\\FieldTypes\\InterfaceField": [],
+    "OPNsense\\Base\\FieldTypes\\JsonKeyValueStoreField": [],
+    "OPNsense\\Base\\FieldTypes\\NetworkAliasField": [],
+    "OPNsense\\Base\\FieldTypes\\OptionField": [],
+    "OPNsense\\Base\\IndexController": [
+      "getForm",
+      "indexAction"
+    ],
+    "OPNsense\\Base\\Messages\\Message": [],
+    "OPNsense\\Core\\Backend": [
+      "configdRun",
+      "configdpRun"
+    ],
+    "OPNsense\\Core\\Config": [
+      "getInstance",
+      "object",
+      "save"
+    ],
+    "OPNsense\\Firewall\\Alias": [
+      "performValidation",
+      "serializeToConfig"
+    ],
+    "OPNsense\\Firewall\\Plugin": [
+      "registerFilterRule"
+    ]
+  },
+  "functions": [
+    "configd_run"
+  ],
+  "hooks": [
+    "configure",
+    "firewall",
+    "services"
+  ],
+  "events": [
+    "bootup"
+  ],
+  "configd": [
+    "cron restart",
+    "filter reload skip_alias",
+    "ids reload"
+  ],
+  "javascript": [
+    "UIBootgrid",
+    "ajaxCall",
+    "ajaxGet",
+    "bootgrid",
+    "mapDataToFormUI",
+    "replaceInputWithSelector",
+    "saveFormToEndpoint"
+  ],
+  "config": [
+    "OPNsense/Firewall/Alias/aliases/alias",
+    "OPNsense/Firewall/Filter/rules/rule",
+    "OPNsense/Gateways/gateway_item",
+    "OPNsense/IDS/general",
+    "ifgroups/ifgroupentry"
+  ],
+  "unchecked": {
+    "/usr/local/bin/ndpiReader": "nDPI's, the ndpi package's",
+    "/usr/local/opnsense/mvc/app/models/OPNsense/XGS/Menu/Menu.xml": "os-xgs-npu's",
+    "/usr/local/opnsense/scripts/xgs": "os-xgs-npu's",
+    "/usr/local/opnsense/scripts/xgs/hwdrop.py": "os-xgs-npu's",
+    "/var/lib/php/tmp/opnsense_acl_cache.json": "OPNsense's ACL cache: core's ACL.php names it in PHP's tempDir at run time. Removed so that this plugin's pages are allowed at once",
+    "/var/lib/php/tmp/opnsense_menu_cache.xml": "OPNsense's menu cache: core's MenuSystem.php names it in PHP's tempDir at run time. Removed so that the menu is read again with this plugin's entries",
+    "config.xml OPNsense/XGS/general": "os-xgs-npu's model",
+    "config.xml filter/rule": "a section of config.xml that no model of OPNsense's declares at this release: read by its name",
+    "config.xml gateways/gateway_group": "a section of config.xml that no model of OPNsense's declares at this release: read by its name",
+    "config.xml gateways/gateway_item": "a section of config.xml that no model of OPNsense's declares at this release: read by its name",
+    "config.xml interfaces": "a section of config.xml that no model of OPNsense's declares at this release: read by its name"
+  }
+}
