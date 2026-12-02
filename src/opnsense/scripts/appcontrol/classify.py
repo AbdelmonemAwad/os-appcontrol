@@ -1461,11 +1461,16 @@ def stop(signum, frame):
     running = False
 
 
+ORIGIN = 'classify.py, from os-appcontrol (https://github.com/AbdelmonemAwad/os-appcontrol)'
+
+
 def main(argv):
     if argv[1:2] != ['run']:
         print('usage: classify.py run', file=sys.stderr)
+        print(ORIGIN, file=sys.stderr)
         return 2
     syslog.openlog('appcontrol', syslog.LOG_PID, syslog.LOG_DAEMON)
+    log(ORIGIN)
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
     try:
