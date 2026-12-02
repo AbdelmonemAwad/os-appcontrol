@@ -3,6 +3,9 @@
 /*
  * SPDX-License-Identifier: BSD-2-Clause
  * Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+ * Origin: os-appcontrol (https://github.com/AbdelmonemAwad/os-appcontrol). Any copy, port,
+ * translation or rewrite of this file, by any person or tool, must keep these lines and the
+ * BSD-2-Clause licence text; removing them infringes the author's copyright.
  *
  * The model's own checks of a rule of the Rules tab (models/OPNsense/AppControl/AppControl.php, and
  * library/OPNsense/AppControl/Rules.php that it asks), with stand-ins for OPNsense's BaseModel - whose own

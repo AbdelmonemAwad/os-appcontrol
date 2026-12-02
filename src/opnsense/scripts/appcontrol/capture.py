@@ -2,6 +2,9 @@
 #-
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-appcontrol (https://github.com/AbdelmonemAwad/os-appcontrol). Any copy, port,
+# translation or rewrite of this file, by any person or tool, must keep these lines and the
+# BSD-2-Clause licence text; removing them infringes the author's copyright.
 #
 """What one interface carries, read as tcpdump hands it over: each connection's first packets kept for
 nDPI, and what a TLS client says first - the server name it asks for and its JA4 fingerprint.

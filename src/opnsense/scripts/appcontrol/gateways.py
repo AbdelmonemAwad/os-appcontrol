@@ -2,6 +2,9 @@
 #-
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-appcontrol (https://github.com/AbdelmonemAwad/os-appcontrol). Any copy, port,
+# translation or rewrite of this file, by any person or tool, must keep these lines and the
+# BSD-2-Clause licence text; removing them infringes the author's copyright.
 #
 """The owner's rules that send a connection by a gateway and name one of this plugin's tables -
 OPNsense's own policy routing (plan item top-07): what each rule says, whether pf holds it with its

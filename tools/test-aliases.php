@@ -3,6 +3,9 @@
 /*
  * SPDX-License-Identifier: BSD-2-Clause
  * Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+ * Origin: os-appcontrol (https://github.com/AbdelmonemAwad/os-appcontrol). Any copy, port,
+ * translation or rewrite of this file, by any person or tool, must keep these lines and the
+ * BSD-2-Clause licence text; removing them infringes the author's copyright.
  *
  * The aliases behind the tables (library OPNsense\AppControl\Aliases, and scripts/appcontrol/aliases.php
  * that runs it), with stand-ins for what they reach of OPNsense: the Alias model - its aliases, Add(),

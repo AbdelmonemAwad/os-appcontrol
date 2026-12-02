@@ -2,6 +2,9 @@
 #-
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-appcontrol (https://github.com/AbdelmonemAwad/os-appcontrol). Any copy, port,
+# translation or rewrite of this file, by any person or tool, must keep these lines and the
+# BSD-2-Clause licence text; removing them infringes the author's copyright.
 #
 """Application Control's Suricata rules (the plan's top-01): each rule of the Rules tab as local rules of
 OPNsense's own Intrusion Detection, in /usr/local/etc/suricata/rules/appcontrol.rules - the directory whose

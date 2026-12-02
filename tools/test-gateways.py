@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-appcontrol (https://github.com/AbdelmonemAwad/os-appcontrol). Any copy, port,
+# translation or rewrite of this file, by any person or tool, must keep these lines and the
+# BSD-2-Clause licence text; removing them infringes the author's copyright.
 """The rules with a gateway that name this plugin's tables (src/opnsense/scripts/<plugin>/gateways.py),
 away from a firewall: config.xml written here, pfctl -v -s rules and sysctl's lines as FreeBSD writes
 them, and stand-in pfctl and sysctl programs. The same test is in os-useridentity and os-appcontrol; it

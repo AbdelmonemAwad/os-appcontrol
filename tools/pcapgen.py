@@ -2,6 +2,9 @@
 #-
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-appcontrol (https://github.com/AbdelmonemAwad/os-appcontrol). Any copy, port,
+# translation or rewrite of this file, by any person or tool, must keep these lines and the
+# BSD-2-Clause licence text; removing them infringes the author's copyright.
 #
 """Packets for the tests, built byte by byte: Ethernet (a VLAN tag when asked), IPv4 or IPv6, TCP or UDP,
 a TLS ClientHello and a DNS query, and the pcap file tcpdump writes around them. Documentation
