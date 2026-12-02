@@ -695,6 +695,7 @@ def main(argv):
                           'aliases': wanted(conf, load_catalogue())}))
         return 0
     print('usage: tables.py wanted|flush-gone', file=sys.stderr)
+    print('tables.py, from os-appcontrol (https://github.com/AbdelmonemAwad/os-appcontrol)', file=sys.stderr)
     return 2
 
 
