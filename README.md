@@ -15,7 +15,7 @@
 > install only this project's signed releases. Full notice: [npuforge.org/notice](https://npuforge.org/notice/).
 
 <p align="center">
-  <img alt="status: written, not released" src="https://img.shields.io/badge/status-written%2C%20not%20released-lightgrey.svg?style=flat-square">
+  <a href="https://github.com/AbdelmonemAwad/os-appcontrol/releases/latest"><img alt="the newest release" src="https://img.shields.io/github/v/release/AbdelmonemAwad/os-appcontrol?sort=semver&amp;style=flat-square&amp;label=release&amp;color=8250df"></a>
   <a href="https://github.com/AbdelmonemAwad/os-appcontrol/actions/workflows/checks.yml"><img alt="checks on main" src="https://img.shields.io/github/actions/workflow/status/AbdelmonemAwad/os-appcontrol/checks.yml?branch=main&amp;style=flat-square&amp;label=checks"></a>
   <a href="LICENSE"><img alt="licence: BSD-2-Clause" src="https://img.shields.io/badge/licence-BSD--2--Clause-blue.svg?style=flat-square"></a>
   <a href="#what-is-tested"><img alt="OPNsense 26.7" src="https://img.shields.io/badge/OPNsense-26.7-d94f00.svg?style=flat-square"></a>
@@ -31,7 +31,7 @@ Knowing which application a connection belongs to - with the open nDPI library -
 > Application Control as a plugin of its own. No code has been written or moved into it, and there is no
 > release.~~
 >
-> **Written, not released (2026-11-17).** The first part is here: each connection's application named
+> ~~**Written, not released (2026-11-17).**~~ **1.0.0, the first release (2026-11-20).** The first part is here: each connection's application named
 > by nDPI, on by default, and pf tables of the servers named - one for every nDPI category, one for each
 > application chosen. ~~Nothing is blocked yet.~~ It has run on the second XGS 3300, the XGS 136 and a plain
 > OPNsense: what was run is under [What is tested](#what-is-tested).
@@ -1177,8 +1177,9 @@ OPNsense - its lab VM was not started; and the page in a browser (the pictures, 
 
 ## Installation
 
-It is not in the OPNsense plugin repository, so there is no `pkg install os-appcontrol`, and there is
-no release yet.
+It is not in the OPNsense plugin repository, so there is no `pkg install os-appcontrol`. ~~There is
+no release yet.~~ Its releases, each with its package, are under
+[Releases](https://github.com/AbdelmonemAwad/os-appcontrol/releases).
 
 **From a checkout** of this repository, on the firewall, as root:
 
@@ -1201,7 +1202,7 @@ takes the tables of the aliases gone out of pf, and removes the package `ndpi` o
 installed it and no other package needs it. The settings - the rules of the Rules tab among them - stay
 in config.xml.
 
-**From a package**, once there is a release: `tools/make-package.sh` builds it on a firewall, and
+**From a package**, ~~once there is a release~~ attached to each release: `tools/make-package.sh` builds it on a firewall, and
 `release.yml` in a FreeBSD virtual machine for each release, as os-blocklists does. The package
 depends on `ndpi`.
 
