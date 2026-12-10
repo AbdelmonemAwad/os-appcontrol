@@ -6,7 +6,7 @@
 # BSD-2-Clause licence text; removing them infringes the author's copyright.
 #
 PLUGIN_NAME=		appcontrol
-PLUGIN_VERSION=		1.0.1
+PLUGIN_VERSION=		1.0.2
 PLUGIN_COMMENT=		Which application each connection belongs to, by nDPI, and rules blocking it
 PLUGIN_DEPENDS=		ndpi
 PLUGIN_MAINTAINER=	eg2@live.com
