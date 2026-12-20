@@ -37,6 +37,12 @@ with its gateway, and whether a connection in hardware keeps it.
 Plugin Changelog
 ================
 
+1.0.2
+
+* Every source file names where it comes from and carries the project's
+  notice, the scripts say so in their usage, and classify.py writes it
+  to the system log once at each start; nothing else changes
+
 1.0.1
 
 * Phase 4: an application or a category sent by a gateway of its own
