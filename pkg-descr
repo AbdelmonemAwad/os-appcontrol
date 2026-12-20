@@ -39,11 +39,9 @@ Plugin Changelog
 
 1.0.2
 
-* Source headers put right and checked, each release saved at Software
-  Heritage, and where the scripts come from in their usage
-* Official source and credit: a notice in the README, the full text in
-  NOTICE, and the origin lines in each source file's header
-* Origin lines made stricter, and the notices with them
+* Every source file names where it comes from and carries the project's
+  notice, the scripts say so in their usage, and classify.py writes it
+  to the system log once at each start; nothing else changes
 
 1.0.1
 
