@@ -1214,7 +1214,7 @@ depends on `ndpi`.
 As os-blocklists: taken by hand, to this repository's **releases** - from **XGS: Updates**, its
 *Plugins* tab, where an os-xgs-npu that lists this plugin is installed, or by running
 `/usr/local/opnsense/scripts/appcontrol/self-update.py` (`check` to ask). A release is installed only as
-its owner signed it (`release.json` and its Ed25519 signature, the public key in `release-keys/`), only
+signed with the project's release key (`release.json` and its Ed25519 signature, the public key in `release-keys/`), only
 forward, by the `install/install.sh` it carries. No cron entry runs it.
 
 ## Where it fits
