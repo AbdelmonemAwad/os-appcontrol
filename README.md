@@ -30,45 +30,41 @@
 
 Knowing which application a connection belongs to - with the open nDPI library - and acting on it: pf tables per application for rules and for routing by gateway, Suricata rules, and a cut in the coprocessor once a connection is known.
 
-> ~~**Planned - nothing here runs yet.** This repository was opened on 2026-11-16 to hold
-> Application Control as a plugin of its own. No code has been written or moved into it, and there is no
-> release.~~
+> **1.0.2, the latest release (2026-12-20):** every source file names where it comes from and carries the
+> project's notice, each script says so in its usage and `classify.py` in the system log at each start;
+> nothing else changed since 1.0.1. **1.0.1 (2026-11-30)** brought the fourth part and the fixes the labs
+> of 2026-11-22 and 2026-11-29 found; **1.0.0, the first release (2026-11-20)**, the first three parts.
 >
-> ~~**Written, not released (2026-11-17).**~~ **1.0.0, the first release (2026-11-20).** The first part is here: each connection's application named
-> by nDPI, on by default, and pf tables of the servers named - one for every nDPI category, one for each
-> application chosen. ~~Nothing is blocked yet.~~ It has run on the second XGS 3300, the XGS 136 and a plain
-> OPNsense: what was run is under [What is tested](#what-is-tested).
+> **First part.** Each connection's application named by nDPI, on by default, and pf tables of the servers
+> named - one for every nDPI category, one for each application chosen. It has run on the second XGS 3300,
+> the XGS 136 and a plain OPNsense: what was run is under [What is tested](#what-is-tested).
 >
-> **The second part, written (2026-11-20)~~, not yet run on an appliance~~.** An application chosen in
-> Settings' *Blocked applications* is blocked: a block rule of the plugin's on its table stops a new
-> connection to its servers, and each connection nDPI names as it is cut - its pf states killed by its
-> two ends and, where os-xgs-npu is installed with *Cut in hardware* on, dropped on the coprocessor
-> first; what was dropped there is handed back once the application is no longer blocked. A server goes
-> into that table only when the firewall's own resolver gives its address for the name the connection
-> carried: a device cannot have an address of its choosing blocked for everyone by writing a name to
-> it. Nothing is blocked until an application is chosen. Its checks ran away from an appliance, and it ran on
-> the second XGS 3300, the XGS 136 and a plain OPNsense the same day: what was run is under
-> [What is tested](#what-is-tested).
+> **Second part, written 2026-11-20.** An application chosen in Settings' *Blocked applications* is
+> blocked: a block rule of the plugin's on its table stops a new connection to its servers, and each
+> connection nDPI names as it is cut - its pf states killed by its two ends and, where os-xgs-npu is
+> installed with *Cut in hardware* on, dropped on the coprocessor first; what was dropped there is handed
+> back once the application is no longer blocked. A server goes into that table only when the firewall's
+> own resolver gives its address for the name the connection carried: a device cannot have an address of
+> its choosing blocked for everyone by writing a name to it. Nothing is blocked until an application is
+> chosen. Its checks ran away from an appliance, and it ran on the second XGS 3300, the XGS 136 and a
+> plain OPNsense the same day: what was run is under [What is tested](#what-is-tested).
 >
-> **The third part, written (2026-11-20)~~, not yet run on an appliance~~.** The Rules tab: a rule is an
-> application, a source - any, an interface's network such as the guest network, an alias, an address
-> or a network, or every device but one of them - and Block or Alert. Block puts a block rule of the
-> plugin's on the application's table from that source alone, cuts the connections nDPI names as it
-> from there - in hardware too where os-xgs-npu is installed - and writes a Suricata rule for
-> OPNsense's own Intrusion Detection; Alert writes the Suricata rule alone. A Suricata rule matches the
-> names the installed nDPI knows the application by, as nDPI matches them, or its protocol when Suricata
-> reads that protocol itself, on a device's way to the internet alone. After its review, each finding was
-> fixed the same day. Its checks ran away from an appliance, and it ran on the second XGS 3300, the XGS 136
-> and a plain OPNsense the same day, ~~the 136's boot still to come~~ and the XGS 136's boot on 2026-11-29:
-> what was run is under
-> [What is tested](#what-is-tested).
+> **Third part, written 2026-11-20.** The Rules tab: a rule is an application, a source - any, an
+> interface's network such as the guest network, an alias, an address or a network, or every device but
+> one of them - and Block or Alert. Block puts a block rule of the plugin's on the application's table
+> from that source alone, cuts the connections nDPI names as it from there - in hardware too where
+> os-xgs-npu is installed - and writes a Suricata rule for OPNsense's own Intrusion Detection; Alert
+> writes the Suricata rule alone. A Suricata rule matches the names the installed nDPI knows the
+> application by, as nDPI matches them, or its protocol when Suricata reads that protocol itself, on a
+> device's way to the internet alone. After its review, each finding was fixed the same day. Its checks
+> ran away from an appliance, and it ran on the second XGS 3300, the XGS 136 and a plain OPNsense the same
+> day, and the XGS 136's boot on 2026-11-29: what was run is under [What is tested](#what-is-tested).
 >
-> **The fourth part, written 2026-11-20~~, not yet run on an appliance~~:** a rule's gateway by application -
-> the rules of Firewall: Rules that send an application's or a category's table by a gateway, shown with
-> what pf holds of each and whether a connection in hardware keeps its rule's gateway. The plugin writes
-> no rule. It ran on the second XGS 3300 and the XGS 136 on 2026-11-22 and 2026-11-29, and on both
-> again on 2026-11-30 after that lab's fixes: what was run is under
-> [What is tested](#what-is-tested).
+> **Fourth part, written 2026-11-20, released in 1.0.1:** a rule's gateway by application - the rules of
+> Firewall: Rules that send an application's or a category's table by a gateway, shown with what pf holds
+> of each and whether a connection in hardware keeps its rule's gateway. The plugin writes no rule. It ran
+> on the second XGS 3300 and the XGS 136 on 2026-11-22 and 2026-11-29, and on both again on 2026-11-30
+> after that lab's fixes: what was run is under [What is tested](#what-is-tested).
 
 <p align="center"><b>Contents:</b> <a href="#what-it-does">What it does</a> &middot; <a href="#how-a-connection-is-named">How a connection is named</a> &middot; <a href="#how-an-application-is-blocked">How an application is blocked</a> &middot; <a href="#how-a-rule-of-the-rules-tab-acts">How a rule of the Rules tab acts</a> &middot; <a href="#a-rules-gateway-by-application">A rule's gateway by application</a> &middot; <a href="#not-yet-and-why">Not yet, and why</a> &middot; <a href="#what-is-tested">What is tested</a> &middot; <a href="#installation">Installation</a> &middot; <a href="#updates">Updates</a> &middot; <a href="#where-it-fits">Where it fits</a> &middot; <a href="#licence">Licence</a></p>
 
@@ -480,21 +476,20 @@ writes no such rule: its tables are aliases, and a rule names them like any othe
   them, stands in; `apps.py check` says how the two differ.
 - **a category given by a host name** - nDPI can give a connection a category of its own from its host
   list; the table here is its application's category from `-H`. How often the two differ is not
-  measured. Each connection's own category, which `ndpiReader -K json` gives, is phase 2's.
+  measured. Each connection's own category, which `ndpiReader -K json` gives, is not read here.
 - **category 32** - categories.json and the page's map leave out nDPI's category 32. The installed
   nDPI's `-a 1` names it all the same, so its table is made at runtime, under nDPI's English name, which
   the page shows untranslated; and when categories.json stands in for `-a 1`, that category's protocols
   drop out of the protocol map - offered in no Settings list, their servers in no category table.
 - **bytes per application** - counted from pf's states: the research left it on the lab's L4, and it is
   not built.
-- **blocking on an appliance** - ~~the block rules, the cut and the hand-back have run here only, against
-  stand-ins (below), not yet on an XGS or a plain OPNsense.~~ run on 2026-11-20 on the second XGS 3300, the
-  XGS 136 and a plain OPNsense ([What is tested](#what-is-tested)). What they rest on was measured elsewhere: a
-  TLS stream in hardware whose pf states were killed by their ids stopped within the two seconds that
-  measurement was read in (os-xgs-npu's `docs/measurements/ja4-cut-2026-10-19.md`), and `hwdrop.py`'s
-  drop and hand-back stopped and then let through again a 200 Mbit/s stream on the second XGS 3300
-  (os-xgs-npu's `docs/measurements/hand-back-2026-11-17.md`). How many packets the rules stop, and how
-  long a cut takes on a busy firewall, are not measured.
+- **blocking on an appliance** - run on 2026-11-20 on the second XGS 3300, the XGS 136 and a plain
+  OPNsense ([What is tested](#what-is-tested)). What they rest on was measured elsewhere: a TLS stream in
+  hardware whose pf states were killed by their ids stopped within the two seconds that measurement was
+  read in (os-xgs-npu's `docs/measurements/ja4-cut-2026-10-19.md`), and `hwdrop.py`'s drop and hand-back
+  stopped and then let through again a 200 Mbit/s stream on the second XGS 3300 (os-xgs-npu's
+  `docs/measurements/hand-back-2026-11-17.md`). How many packets the rules stop, and how long a cut takes
+  on a busy firewall, are not measured.
 - **the first connection to a new server** - a server goes into a blocked application's table when a
   connection to it is named and the resolver vouches for it, so the first one to a server its table does
   not hold yet runs until its window is judged - some 10 to 70 seconds - and is cut then. A server leaves
@@ -510,7 +505,7 @@ writes no such rule: its tables are aliases, and a rule names them like any othe
   device's connections to one server, in pf, for a connection cut alone, is not built.
 - **a name of one's own domain** - the resolver vouches for what a domain's own name servers say: a
   device whose owner has a domain, and gives a name in it that nDPI takes as the application's, can still
-  have the firewall's resolver give an address of his choosing for it, and that address goes into the
+  have the firewall's resolver give an address of their choosing for it, and that address goes into the
   table. A single `curl --resolve`, or one forged QUIC packet, no longer does. Corroborating the address
   in the capture itself - the device's own DNS answer seen going to it - or a block that holds only the
   devices seen using the application are not built.
@@ -521,19 +516,14 @@ writes no such rule: its tables are aliases, and a rule names them like any othe
   an update, `install.sh`.
 - **a category blocked** - an application alone can be chosen, in *Blocked applications* or in a rule of
   the Rules tab; a category's table can be named in a rule of the owner's own.
-- **the Rules tab on an appliance** - ~~its pf rules, its cuts and its Suricata rules have run here only,
-  against stand-ins (below). No Suricata has read the rules file yet: each file is tested by Suricata itself
-  on the firewall before it is installed, but whether Suricata 8.0.8, as OPNsense 26.7 builds it, takes every
-  line - `quic.sni`, the pcre, the threshold, the 22 protocols - and alerts and drops on them, and what a
-  reload of many lines costs, are the lab's.~~ run on 2026-11-20 on the second XGS 3300, the XGS 136 and a
-  plain OPNsense, with the firewall's own Suricata 8.0.8 reading the rules file: every shape of line a rule
-  can take loaded, and it alerted on TLS, QUIC, DNS, HTTP and SSH and dropped in IPS mode ([What is
-  tested](#what-is-tested)). Not run there: the other protocols of the 22 one by one, an interface group as
-  a source (no OpenVPN or WireGuard instance on the lab's boxes), what a reload of many lines costs on a
-  busy firewall~~, and the XGS 136's boot, which follows~~; the XGS 136's boot ran on 2026-11-29. The checks
-  here run no Suricata: none could be run
-  where they were written, and a check of a Suricata of the runner's, with a `suricata.yaml` guessed at,
-  would judge another build and other parsers than the firewall's own test does.
+- **the Rules tab on an appliance** - run on 2026-11-20 on the second XGS 3300, the XGS 136 and a plain
+  OPNsense, with the firewall's own Suricata 8.0.8 reading the rules file: every shape of line a rule can
+  take loaded, and it alerted on TLS, QUIC, DNS, HTTP and SSH and dropped in IPS mode ([What is
+  tested](#what-is-tested)). Not run there: the other protocols of the 22 one by one, an interface group
+  as a source (no OpenVPN or WireGuard instance on the lab's boxes), what a reload of many lines costs on
+  a busy firewall. The XGS 136's boot ran on 2026-11-29. The checks here run no Suricata: none could be
+  run where they were written, and a check of a Suricata of the runner's, with a `suricata.yaml` guessed
+  at, would judge another build and other parsers than the firewall's own test does.
 - **a pass rule** - a rule letting a device through what *Blocked applications* blocks for every device is
   not built: that block comes first and is final, and a pass rule ahead of it would also take that device's
   traffic past every rule of the owner's own. An exception is a block rule whose source is every device but
@@ -569,18 +559,17 @@ writes no such rule: its tables are aliases, and a rule names them like any othe
 - **packets, not connections** - what the rules stopped is pf's count of packets, since the rules were
   last loaded: one try of a connection is several. The rule drops; a client is not told, and waits for
   its own timeout.
-- **a rule's gateway by application, in hardware on the XGS 136** - ~~not measured yet: the fourth part
-  has run on no appliance, and~~ measured in hardware on the second XGS 3300 on 2026-11-29; on the XGS
-  136 at pf's level alone, with the lab's own hosts on its LAN bridge, which no connection through its
-  coprocessor reaches - that needs a second test address on the lab's link to the XGS 136. os-xgs-npu's
-  driver that keeps a rule's gateway in hardware is so measured on the second XGS 3300 alone.
+- **a rule's gateway by application, in hardware on the XGS 136** - measured in hardware on the second XGS
+  3300 on 2026-11-29; on the XGS 136 at pf's level alone, with the lab's own hosts on its LAN bridge,
+  which no connection through its coprocessor reaches - that needs a second test address on the lab's link
+  to the XGS 136. os-xgs-npu's driver that keeps a rule's gateway in hardware is so measured on the second
+  XGS 3300 alone.
 - **the first connection to a server** - it takes the main route: its server joins the table only once
   nDPI has named it ([above](#a-rules-gateway-by-application)).
-- **a table a gateway rule names, filled from a name a device wrote** - ~~not measured yet~~ measured on
-  2026-11-29 on both appliances: an address put in an application's table by a name sent to it - a
-  ClientHello naming zoom.us - and then routed by the rule's gateway for every device. It is how the
-  table is filled, not a fault: a gateway rule's table does not wait for the resolver as a blocked one
-  does.
+- **a table a gateway rule names, filled from a name a device wrote** - measured on 2026-11-29 on both
+  appliances: an address put in an application's table by a name sent to it - a ClientHello naming
+  zoom.us - and then routed by the rule's gateway for every device. It is how the table is filled, not a
+  fault: a gateway rule's table does not wait for the resolver as a blocked one does.
 - **at line rate** - the service reads at most 2,000,000 packets an interface in a window - the rest
   waits - and follows at most 100,000 connections begun in one window, keeping 32 MiB of their packets;
   the page says how many windows were cut short. Its cost was measured at 941 Mbit/s (below); the rate
@@ -588,7 +577,8 @@ writes no such rule: its tables are aliases, and a rule names them like any othe
 
 ## What is tested
 
-On 2026-11-17, from this branch, away from an appliance - the checks, run under Python 3.14 and PHP 8.5:
+On 2026-11-17, from the branch of the first part, away from an appliance - the checks, run under Python
+3.14 and PHP 8.5:
 
 - **the classifier** - `tools/test-classify.py`, 157 checks:
   - ndpiReader's CSV as phase 0's lab read it on an XGS 3300 with ndpi-6.0.d20260909,1
@@ -684,9 +674,9 @@ interface's runs begun at once, a clock step not seen, the interfaces read once,
 written outside memory, a protocol table not believed used all the same, Apply leaving the classifier
 running when off and an alias the model refuses saved - and the tests failed on each.
 
-On the appliances and a plain OPNsense, the same day, from this branch at f782d49, as a user meets it:
-`install/install.sh`, the classifier's first windows, the page's Apply with classifying off and then on
-(set through the model, then the calls Apply makes, in its order), and `install/uninstall.sh`:
+On the appliances and a plain OPNsense, the same day, from the first part's branch ([#1](https://github.com/AbdelmonemAwad/os-appcontrol/pull/1)) at
+f782d49, as a user meets it: `install/install.sh`, the classifier's first windows, the page's Apply with classifying off and
+then on (set through the model, then the calls Apply makes, in its order), and `install/uninstall.sh`:
 
 - **the second XGS 3300** (OPNsense 26.7.9_1, os-xgs-npu installed) - `install.sh` ended 0 in 6 s and
   installed `ndpi-6.0.d20260909,1` itself; XGS: Application Control; the window files on a tmpfs. The
@@ -716,7 +706,7 @@ On the appliances and a plain OPNsense, the same day, from this branch at f782d4
   ([install](docs/images/measurements/phase1-plain-vm-install-2026-11-17.png),
   [Apply and removal](docs/images/measurements/phase1-plain-vm-cycle-2026-11-17.png)).
 
-Found by the first run on the 3300 and fixed in this branch: the tables of aliases gone were only
+Found by the first run on the 3300 and fixed in that branch: the tables of aliases gone were only
 emptied, so 99 stayed listed in pf after Apply off and after the removal, until the next boot. They are
 taken out now, by Apply, `uninstall.sh` and the package's `post-deinstall.sh`, and the runs above found
 none left.
@@ -781,8 +771,7 @@ owner's or outbound, Apply restarting the classifier, and the removal not handin
 found one of them untested - an owner's alias by the plugin's kind of name whose description would
 have read as an application's - and the tests reach it now.
 
-After the review of the second part, the same day, each of its findings was fixed in this branch and
-tested the same way - all the checks above run again, all passing:
+The checks above run again the same day, with the second part's corrections, all passing:
 
 - **the cut** - `tools/test-cut.py`, 62 checks now: a server put in its application's table before any state
   is killed only when the resolver stand-in gives that address for the name its connection carried, and not
@@ -820,8 +809,6 @@ internet cut, what waits for an unblocked application kept, a cut holding the lo
 os-xgs-npu too old asked all the same, the device written down beside its server, the wall clock's time
 handed to the cut, SIGHUP's handler set late and a reload that does not mount the tmpfs. The old
 matching, every state against every connection, put back: the timing check alone failed.
-
-~~Not run: anything of the second part on an appliance or a plain OPNsense, and its page in a browser.~~
 
 On the appliances and a plain OPNsense, the same day, after one review and one round of its fixes, from the
 branch of the second part, as a user meets it - the second XGS 3300 (steps 1-5 and 7-13 of its lab), the
@@ -914,9 +901,8 @@ reload` not asked when the rules changed, the firewall itself taken as a source 
 the rules file. A first run had found one of them untested - `nocase` on the `http.host` line a rule gets,
 which Suricata refuses - and the tests reach it now.
 
-After the review of the third part, the same day, each of its findings was fixed in this branch and tested
-the same way - every check above run again, all passing, and each new one failing on the branch as it was
-before the fixes:
+The checks above run again the same day, with the third part's corrections, all passing, and each new one
+failing without its correction:
 
 - **the block rules** - `tools/test-rules.php`, 26 checks now: an address or a network written by hand in its
   own family's rule alone, inverted the other family's from any, and no registered rule holding an address of
@@ -956,11 +942,8 @@ before the fixes:
   grid, each tab's Apply its own answer, the selector's labels made plain once, single host and any kept
   alone; and 16 probes, one for each fix, failing on the branch before the fixes and passing after.
 
-~~Not run: anything of the third part on an appliance or a plain OPNsense, no Suricata reading its rules
-file, and its page in a browser.~~
-
-On the appliances and a plain OPNsense, the same day, after one review and one round of its fixes, from this
-branch at aabd83a, as a user meets it - the second XGS 3300 (points 1 to 20), the XGS 136 (1, 2, 3, 5, 6, 9,
+On the appliances and a plain OPNsense, the same day, after one review and one round of its fixes, from the
+third part's branch ([#3](https://github.com/AbdelmonemAwad/os-appcontrol/pull/3)) at aabd83a, as a user meets it - the second XGS 3300 (points 1 to 20), the XGS 136 (1, 2, 3, 5, 6, 9,
 11 and 18) and a plain OPNsense in qemu (1, 2, 3, 5, 7, 18 and 21 to 23), driven through the calls the page
 makes, each box put back as found after it:
 
@@ -1025,7 +1008,7 @@ makes, each box put back as found after it:
 - **the page** (the second XGS 3300) - every phrase the pictures show in the installed page (17 of 17).
 
 Not run: an interface group as a source (point 12) - no OpenVPN or WireGuard instance on the lab's boxes to
-group; ~~the XGS 136's boot, which follows;~~ and its page in a browser (the pictures, taken with the others).
+group; and its page in a browser (the pictures, taken with the others).
 
 The XGS 136's boot (point 17) ran on 2026-11-29, from this plugin's 1.0.0 installed by its `install.sh`,
 with the base rule applied: after the reboot `suricata.json` was written again, the rules file was kept as
@@ -1057,16 +1040,17 @@ On 2026-11-20, from the branch of the fourth part, away from an appliance - its 
 - **the page's API** - `tools/test-mvc.php`, 35 checks now: the grid of the rules with a gateway, each
   rule linked to Firewall: Rules by a uuid alone, its interfaces by their names, a state or a problem
   not known not passed on, no answer; the hardware alone, asked of sysctl alone;
-- **the strings** - `tools/check-strings.py`: 23 strings new to `source.json`, 16 of them waiting for
-  their Arabic in opnsense-arabic;
+- **the strings** - `tools/check-strings.py`: 23 strings new to `source.json`, 16 of them waiting then for
+  their Arabic in opnsense-arabic; since then, each of the 266 strings the GUI shows has its Arabic there
+  (the checks on main of 2026-12-21);
 - **the rest** - the other checks as on 2026-11-20 above, each passing, and `php -l`, `py_compile` and
   pyflakes, `sh -n`, XML and JSON, nothing private, no Arabic in the code, the copyright line, and the
   page kit.
 
-On the appliances on 2026-11-22, from this branch before the fix below, with os-useridentity's third part,
-as a user meets it - both plugins installed by their `install/install.sh` on a box without them, a gateway
-added for the lab and the lab's own hosts on the LAN bridge (a client, the main route's next hop and the
-gateway's), each box put back as found after it:
+On the appliances on 2026-11-22, from the branch of the fourth part before the fix below, with
+os-useridentity's third part, as a user meets it - both plugins installed by their `install/install.sh` on
+a box without them, a gateway added for the lab and the lab's own hosts on the LAN bridge (a client, the
+main route's next hop and the gateway's), each box put back as found after it:
 
 - **the install** - `install.sh` exiting 0 with nDPI brought by it, `configctl appcontrol gateways` giving
   JSON, the hardware line alone - the driver of each keeping a rule's gateway - and the page compiled with
@@ -1088,14 +1072,14 @@ Not passed that day: the classifier never put the server in the table on the XGS
 XGS 3300 with the gateway on the clients' own network - nDPI only guessed TLS; and on the XGS 136 a rule
 the default LAN rule shadowed was said in force. Both are fixed below.
 
-Found by the lab of 2026-11-22 on the second XGS 3300 and fixed in this branch: a connection routed back
+Found by the lab of 2026-11-22 on the second XGS 3300 and fixed in that branch: a connection routed back
 out of the interface it came in on - to a gateway on the clients' own network - was read twice by the
 capture, so nDPI only guessed a ClientHello in two segments and its server joined no table
 ([above](#how-a-connection-is-named)). `tools/test-classify.py`, 297 checks now, 5 of them new: such a
 connection over IPv4 and IPv6 kept and counted as when captured once, its ClientHello read; a packet sent
 again with the TTL it had, and a copy later than 10 ms, the connection's own.
 
-On the appliances on 2026-11-29, from this branch with that fix and before the fixes below, with
+On the appliances on 2026-11-29, from that branch with that fix and before the fixes below, with
 os-useridentity's third part and os-xgs-npu 0.2.0-alpha.1.3 as XGS: Updates installs it, as a user meets
 it - the installs of 2026-11-22 removed by their own `uninstall.sh` first, each box put back as found
 after it, os-xgs-npu's `verify.sh` as at the start (10 passed, 0 failed, 1 worth a look on the second XGS
@@ -1117,7 +1101,7 @@ after it, os-xgs-npu's `verify.sh` as at the start (10 passed, 0 failed, 1 worth
 - **the removal** - `uninstall.sh` exiting 0 on both, nDPI removed by it; on the second XGS 3300 a table
   was left in pf (below).
 
-Found by the lab of 2026-11-29 and fixed in this branch, checked away from an appliance:
+Found by the lab of 2026-11-29 and fixed in that branch, checked away from an appliance:
 
 - **a table a replaced rule still holds** - on the second XGS 3300 `appcontrol_Zoom` stayed in pf with its
   address after `uninstall.sh`: a gateway rule taken out a minute before still held it, past the 30
@@ -1135,8 +1119,8 @@ Found by the lab of 2026-11-29 and fixed in this branch, checked away from an ap
   checks, 10 of them new; `tools/test-gateways-page.js` 29; `tools/test-mvc.php` 36; one string new to
   `source.json`, its Arabic in opnsense-arabic.
 
-On the second XGS 3300 on 2026-11-30, from this branch after those fixes, with os-useridentity's, as a user
-meets it - the lab's own hosts on the LAN bridge as the far end, the box put back as found after it,
+On the second XGS 3300 on 2026-11-30, from that branch after those fixes, with os-useridentity's, as a
+user meets it - the lab's own hosts on the LAN bridge as the far end, the box put back as found after it,
 `verify.sh` 10 passed, 0 failed, 1 worth a look as at the start:
 
 - **the interfaces at Apply** - status.json went from the 9 interfaces read with no settings to the one
@@ -1152,7 +1136,7 @@ meets it - the lab's own hosts on the LAN bridge as the far end, the box put bac
   of each plugin's: `uninstall.sh` took 5.0 s (35 s on 2026-11-29) and left no table of the plugin's in `pfctl -s Tables`;
   the held ones left pf once their connections ended.
 
-On the XGS 136 on 2026-11-30, from this branch after those fixes, with os-useridentity's, as a user meets
+On the XGS 136 on 2026-11-30, from that branch after those fixes, with os-useridentity's, as a user meets
 it - the installs found on the box removed by their own `uninstall.sh` first (4 s each, nothing left),
 the lab's own hosts on the LAN bridge, the box put back as found after it, `verify.sh` 15 passed, 0 failed,
 1 worth a look as at the start; run twice the same day, the second time after a fix to the lab's own
@@ -1174,15 +1158,13 @@ steps, with the same results:
   `pfctl -s Tables`; the held ones left pf within 90 s, once their connections ended.
 
 Not run for the fourth part: a connection in hardware through the XGS 136 by a rule's gateway - it needs a
-second test address on the lab's link to the XGS 136; ~~the fixes of 2026-11-29 on the XGS 136 - it did not
-answer over the lab's link after another lab's reboot on 2026-11-30;~~ the install and removal on a plain
-OPNsense - its lab VM was not started; and the page in a browser (the pictures, taken with the others).
+second test address on the lab's link to the XGS 136; the install and removal on a plain OPNsense - its
+lab VM was not started; and the page in a browser (the pictures, taken with the others).
 
 ## Installation
 
-It is not in the OPNsense plugin repository, so there is no `pkg install os-appcontrol`. ~~There is
-no release yet.~~ Its releases, each with its package, are under
-[Releases](https://github.com/AbdelmonemAwad/os-appcontrol/releases).
+It is not in the OPNsense plugin repository, so there is no `pkg install os-appcontrol`. Its releases,
+each with its package, are under [Releases](https://github.com/AbdelmonemAwad/os-appcontrol/releases).
 
 **From a checkout** of this repository, on the firewall, as root:
 
@@ -1205,17 +1187,17 @@ takes the tables of the aliases gone out of pf, and removes the package `ndpi` o
 installed it and no other package needs it. The settings - the rules of the Rules tab among them - stay
 in config.xml.
 
-**From a package**, ~~once there is a release~~ attached to each release: `tools/make-package.sh` builds it on a firewall, and
-`release.yml` in a FreeBSD virtual machine for each release, as os-blocklists does. The package
-depends on `ndpi`.
+**From a package**, attached to each release: `tools/make-package.sh` builds it on a firewall, and
+`release.yml` in a FreeBSD virtual machine for each release, as os-blocklists does. The package depends on
+`ndpi`.
 
 ## Updates
 
-As os-blocklists: taken by hand, to this repository's **releases** - from **XGS: Updates**, its
-*Plugins* tab, where an os-xgs-npu that lists this plugin is installed, or by running
+As os-blocklists: taken by hand, to this repository's **releases** - from **XGS: Updates**, its *Plugins*
+tab, where an os-xgs-npu that lists this plugin is installed (0.2.0-alpha.1 or later), or by running
 `/usr/local/opnsense/scripts/appcontrol/self-update.py` (`check` to ask). A release is installed only as
-signed with the project's release key (`release.json` and its Ed25519 signature, the public key in `release-keys/`), only
-forward, by the `install/install.sh` it carries. No cron entry runs it.
+signed with the project's release key (`release.json` and its Ed25519 signature, the public key in
+`release-keys/`), only forward, by the `install/install.sh` it carries. No cron entry runs it.
 
 ## Where it fits
 
