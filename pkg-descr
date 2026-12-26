@@ -39,8 +39,23 @@ Plugin Changelog
 
 1.0.3
 
-* Self-check at boot and after updates, and a safe mode for the
-  application blocks
+* A self-check at boot, after every update of OPNsense or of the plugin,
+  and every hour while something is off. Where OPNsense no longer writes
+  the plugin's rules, or nDPI its catalogue, as the plugin needs, the
+  application blocks alone are switched off, the log and OPNsense's
+  status say why, and the first look that passes switches them on again.
+  Classifying goes on meanwhile, and a Block rule's lines stay in the
+  Intrusion Detection
+* An Apply while nDPI is missing keeps the table of each application
+  chosen, so its block is back with nDPI
+* A reload of the Intrusion Detection that failed is asked for again:
+  configctl ends well for one that failed too, and its answer is read
+  now
+* A warning above the page's tabs says that the blocks are off
+* What the self-check cannot look at for a while, as in the middle of an
+  update, switches nothing off; after three hours of that it has failed
+* Comments only: how a release is signed, said in the code's own terms
+  in self-update.py
 
 1.0.2
 
