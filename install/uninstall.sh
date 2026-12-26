@@ -40,6 +40,17 @@ fi
 NDPI=
 [ -f /usr/local/share/os-appcontrol/ndpi-installed ] && NDPI=ours
 
+# selfcheck: begin - written by os-xgs-npu's tools/selfcheck/generate.py from selfcheck.json
+# The self-check (selfcheck.py): a run still going stopped, and its hooks, its hourly look and its line in
+# OPNsense's status removed by their own names. The bracket keeps the pattern from matching a shell that
+# carries this text.
+/bin/pkill -f '/usr/local/opnsense/scripts/[a]ppcontrol/selfcheck' 2> /dev/null || true
+rm -f /usr/local/etc/rc.syshook.d/start/50-appcontrol-selfcheck \
+    /usr/local/etc/rc.syshook.d/update/50-appcontrol-selfcheck \
+    /usr/local/etc/cron.d/appcontrol-selfcheck \
+    /usr/local/opnsense/mvc/app/library/OPNsense/System/Status/AppControlSelfCheckStatus.php
+# selfcheck: end
+
 # the hook and the rc script, then everything else src/ lays down
 rm -f /usr/local/etc/inc/plugins.inc.d/appcontrol.inc
 rm -f /usr/local/etc/rc.d/appcontrol

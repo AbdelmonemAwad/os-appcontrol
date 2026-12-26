@@ -82,6 +82,13 @@
         }
         /* KIT-JS-END */
 
+        /* what the page says while the self-check has the blocks switched off (selfcheck.py) */
+        const blocks_off = "{{ lang._('Application blocks') }}" + ': ' +
+            "{{ lang._('switched off by the self-check: something it relies on in OPNsense changed. It is switched on again when a later check passes: every hour, and at the next boot or update.') }}";
+        /* and while that, or switching them on again, is not done yet */
+        const blocks_late = "{{ lang._('Application blocks') }}" + ': ' +
+            "{{ lang._('not yet switched off, or on again, by the self-check: something it relies on in OPNsense changed. It is tried every hour, and at the next boot or update; until then it may be as it was.') }}";
+
         /* AC-CATEGORIES-BEGIN */
         /* nDPI's categories as the page shows them, the English as nDPI writes it - this map is made
            from categories.json by tools/gen-data-strings.py, which checks it is current. */
@@ -251,7 +258,8 @@
             /* what is blocked: the applications, the connections cut, those dropped in hardware first, the
                packets its rules stopped since pf last loaded them - its counters start again then - and
                whether os-xgs-npu's Cut in hardware is on, or the os-xgs-npu installed too old for it; shown
-               once something is chosen to be blocked */
+               once something is chosen to be blocked. Switched off by the self-check, nothing is blocked
+               meanwhile: that is said instead, in a box above the tabs, whichever is open */
             const blocking = data.blocking || {};
             const blocked = Array.isArray(blocking.apps) ? blocking.apps : [];
             const pending = Array.isArray(blocking.pending) ? blocking.pending : [];
@@ -259,8 +267,10 @@
             const any_block = blocked.length > 0 || by_rules > 0;
             const hardware = blocking.hardware || null;
             const usable = !!(hardware && !hardware.too_old);
+            const held = any_block && !!(blocking.off || blocking.late);
+            $('#ac-blocks-off').text(plain(blocking.late ? blocks_late : blocks_off)).toggle(held);
             let said = '';
-            if (any_block) {
+            if (any_block && !held) {
                 const parts = [];
                 if (blocked.length) {
                     parts.push("{{ lang._('Blocked:') }}" + ' ' + blocked.join(', '));
@@ -280,9 +290,11 @@
                     pending.join(', ') + '.';
             }
             $('#ac-blocking').text(plain(said));
-            $('#ac-hw-on').toggle(!!(any_block && usable && hardware.cut_in_hardware));
-            $('#ac-hw-off').toggle(!!(any_block && usable && !hardware.cut_in_hardware));
-            $('#ac-hw-old').toggle(!!(any_block && hardware && hardware.too_old));
+            /* nothing is cut while the blocks are switched off, in hardware or not */
+            const cuts = any_block && !held;
+            $('#ac-hw-on').toggle(!!(cuts && usable && hardware.cut_in_hardware));
+            $('#ac-hw-off').toggle(!!(cuts && usable && !hardware.cut_in_hardware));
+            $('#ac-hw-old').toggle(!!(cuts && hardware && hardware.too_old));
             $('#ac-blocking-line').toggle(said !== '');
             $('#ac-capped').text(plain(count(data.capped_windows) + ' ' +
                 "{{ lang._('windows cut short: connections past the packets, connections or bytes a window reads were not classified') }}"))
@@ -362,12 +374,14 @@
                         return '<code>' + row.table + '</code> ' + count(row.entries);
                     },
                     /* blocked - for every device, or by block rules of the Rules tab: the connections cut, and the
-                       packets its block rules stopped */
+                       packets its block rules stopped; "off" beside it while the self-check has the blocks off */
                     blocked: function (column, row) {
                         if (row.blocked || row.rules > 0) {
-                            const what = row.blocked ? "{{ lang._('blocked') }}" :
-                                "{{ lang._('blocked by rules:') }}" + ' ' + count(row.rules);
-                            return '<span class="text-danger"><i class="fa fa-ban"></i> ' + what +
+                            const what = (row.blocked ? "{{ lang._('blocked') }}" :
+                                "{{ lang._('blocked by rules:') }}" + ' ' + count(row.rules)) +
+                                (row.blocks_off ? ' (' + "{{ lang._('off') }}" + ')' : '');
+                            return '<span class="' + (row.blocks_off ? 'text-warning' : 'text-danger') +
+                                '"><i class="fa fa-ban"></i> ' + what +
                                 '</span> · ' + count(row.cut) + ' ' + "{{ lang._('connections cut') }}" + ' · ' +
                                 count(row.packets) + ' ' + "{{ lang._('packets stopped') }}";
                         }
@@ -429,8 +443,9 @@
          * The Rules tab: each rule - its action, its source, an interface's network by the interface's name - and
          * what it does now, against what the last Apply put in force: acting, changed and not applied yet,
          * switched off, acting on no device as its source cannot be read or holds none; the connections cut for
-         * it; its Suricata lines, or why it has none. Under it, the Intrusion Detection's state, which decides what
-         * a Suricata rule does, and the rules deleted that act until Apply.
+         * it; its Suricata lines, or why it has none. While the self-check has the blocks switched off, a Block rule
+         * says that instead of its state. Under it, the Intrusion Detection's state, which decides what a Suricata
+         * rule does, and the rules deleted that act until Apply.
          */
         const actions = {'block': "{{ lang._('Block') }}", 'alert': "{{ lang._('Alert') }}"};
         const rule_states = {
@@ -484,6 +499,12 @@
                             /* what it says of Suricata and the cut is what the last Apply put in force, not this */
                             return parts[0];
                         }
+                        if (row.state === 'active' && row.action_key === 'block' && row.blocks_off) {
+                            /* a Block rule has no rule in pf meanwhile: "in force" would say that it has. What
+                               Suricata has of it goes on, and is said after it as ever */
+                            parts[0] = '<span class="text-warning">' + "{{ lang._('Application blocks') }}" + ': ' +
+                                "{{ lang._('off') }}" + '</span>';
+                        }
                         if (row.state === 'active' && row.action_key === 'block') {
                             parts.push(count(row.cut) + ' ' + "{{ lang._('connections cut') }}");
                         }
@@ -508,21 +529,25 @@
 
         /* what the Intrusion Detection does with the Suricata rules of the Rules tab, on which interfaces - and
            whether one of them is internal, where Suricata sees a device's own address; and the rules deleted since
-           the last Apply, which act until the next */
+           the last Apply, which act until the next. While the self-check has the blocks switched off, as the box above
+           the tabs says, a Block rule's Suricata rule goes on */
         function draw_ids(data) {
             const ids = data && data.ids ? data.ids : null;
             const names = ids && Array.isArray(ids.names) && ids.names.length ? ids.names.join(', ') : '-';
             let text = '';
+            let named = false;  /* the line names the interfaces, so what is said of them has something to follow */
             if (ids && !ids.enabled) {
                 text = plain("{{ lang._('Intrusion Detection is off: the Suricata rules of the Rules tab wait for it.') }}");
             } else if (ids && !ids.running) {
                 text = plain("{{ lang._('Intrusion Detection is on, but Suricata is not running.') }}");
             } else if (ids && ids.mode === 'ips') {
+                named = true;
                 text = plain("{{ lang._('Intrusion Detection runs in IPS mode on %s: the Suricata rule of a Block rule drops what it matches, and alerts.') }}").replace('%s', names);
             } else if (ids) {
+                named = true;
                 text = plain("{{ lang._('Intrusion Detection runs in IDS mode on %s: the Suricata rules alert, and drop nothing.') }}").replace('%s', names);
             }
-            if (ids && ids.enabled && Array.isArray(ids.interfaces) && ids.interfaces.length &&
+            if (named && Array.isArray(ids.interfaces) && ids.interfaces.length &&
                     !(Array.isArray(ids.internal) && ids.internal.length)) {
                 text += ' ' + plain("{{ lang._('None of them is an internal interface: after NAT, Suricata sees no device\'s own IPv4 address there.') }}");
             }
@@ -763,6 +788,7 @@
     <span id="ac-missing" class="text-warning" style="display: none;">{{ lang._('nDPI is not installed: package ndpi is needed.') }}</span>
     <span id="ac-capped" class="text-warning" style="display: none;"></span>
 </div>
+<div id="ac-blocks-off" class="alert alert-warning" role="alert" style="display: none; margin: 0 0 10px;"></div>
 <div id="ac-blocking-line" class="text-muted" style="padding: 0 0 10px; display: none;">
     <span id="ac-blocking"></span>
     <span id="ac-hw-on" style="display: none;">{{ lang._('Cut in hardware is on in XGS: Settings: a connection cut is dropped on the coprocessor first.') }}</span>

@@ -68,3 +68,12 @@ xgs)	echo "Application Control installed: the page is at XGS > Application Contr
 own)	echo "Application Control installed: the page is at Firewall > Application Control${STATE}" ;;
 *)	echo "Application Control installed${STATE}; its menu file was not written: run /usr/local/opnsense/scripts/appcontrol/place-menu.sh" ;;
 esac
+
+# selfcheck: begin - written by os-xgs-npu's tools/selfcheck/generate.py from selfcheck.json
+# The self-check (selfcheck.py), as after every install or update of the plugin. pkg is still in its
+# transaction here, so it is started detached and waits (--wait) until pkg and OPNsense's firmware run have
+# ended. install/install.sh runs the same.
+if [ -x /usr/local/opnsense/scripts/appcontrol/selfcheck.py ]; then
+	/usr/sbin/daemon -f /usr/local/opnsense/scripts/appcontrol/selfcheck.py --after install --wait > /dev/null 2>&1 || true
+fi
+# selfcheck: end

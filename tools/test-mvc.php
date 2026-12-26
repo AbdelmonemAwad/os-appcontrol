@@ -232,6 +232,12 @@ namespace {
         'Applications: searched by name, category, protocol and table, by name');
     $grid = (new ServiceController())->searchCategoriesAction();
     check($grid['rows'] === [['table' => 'appcontrol_cat_Web', 'name' => 'Web', 'entries' => 7]], 'Categories: each table');
+    $on = (new ServiceController())->searchAppsAction()['rows'][0]['blocks_off'];
+    Backend::$answers = ['appcontrol status' => json_encode(['apps' => [['name' => 'YouTube', 'blocked' => true]],
+        'blocking' => ['apps' => ['YouTube'], 'off' => true]])];
+    $grid = (new ServiceController())->searchAppsAction();
+    check($on === false && $grid['rows'][0]['blocked'] === true && $grid['rows'][0]['blocks_off'] === true,
+        'Applications: a row says that the self-check has the blocks switched off');
     Backend::$answers = ['appcontrol unknown' => json_encode(['rows' => [
         ['id' => 'k', 'kind' => 'no_app', 'name' => 'TLS', 'proto' => 6, 'server' => '198.51.100.20', 'port' => 443,
             'server_name' => 'api.example.com', 'ja4' => 't13d1516h2_8daaf6152771_e5627efa2ab1', 'connections' => 2,
@@ -373,11 +379,15 @@ namespace {
         'app', 'description']], 'the Rules grid: the model\'s rules.rule, its columns');
     check(array_map(function ($r) {
         return [$r['uuid'], $r['action_key'], $r['source_key'], $r['state'], $r['cut'], $r['suricata_lines'], $r['suricata_reason'],
-            $r['suricata_refused'], $r['suricata_refused_by']];
-    }, $grid['rows']) === [['u1', 'block', 'opt2', 'active', 4, 36, '', 2, 'E: detect-parse: why'],
-        ['u2', 'alert', 'any', 'pending', 0, 0, 'no_match', 0, '']],
+            $r['suricata_refused'], $r['suricata_refused_by'], $r['blocks_off']];
+    }, $grid['rows']) === [['u1', 'block', 'opt2', 'active', 4, 36, '', 2, 'E: detect-parse: why', false],
+        ['u2', 'alert', 'any', 'pending', 0, 0, 'no_match', 0, '', false]],
         'the Rules grid: each rule\'s action and source as stored, its state, the connections cut for it, its Suricata lines or ' .
         'why none, and those Suricata\'s own test refused, with what it said');
+    Backend::$answers = ['appcontrol rules' => json_encode(['off' => true, 'rules' => ['u1' => ['state' => 'active']]])];
+    $grid = (new SettingsController())->searchRuleAction();
+    check([$grid['rows'][0]['state'], $grid['rows'][0]['blocks_off']] === ['active', true],
+        'the Rules grid: a row says that the self-check has the blocks switched off');
     Backend::$answers = [];
     $grid = (new SettingsController())->searchRuleAction();
     check($grid['rows'][0]['state'] === '' && $grid['rows'][0]['cut'] === 0 && $grid['rows'][0]['suricata_reason'] === '',

@@ -34,6 +34,7 @@ import xml.etree.ElementTree as ET
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ndpi                                                              # noqa: E402
+import safemode                                                          # noqa: E402
 import tables                                                            # noqa: E402
 
 STATE = '/var/db/os-appcontrol'
@@ -131,7 +132,9 @@ def rules(config=tables.CONFIG, status_path=STATUS, suricata_path=SURICATA, cata
     it acts on no device; 'empty' - its source holds no device's address now; 'active'. gone: the rules applied
     and switched on that are deleted since - they act until Apply. cut: the connections cut for it since the
     classifier started; suricata: what suricata_rules.py last wrote for it - its lines, those Suricata refused, or
-    why none - and, for the file, Suricata's own test of it (engine)."""
+    why none - and, for the file, Suricata's own test of it (engine). off: the self-check has the blocks switched
+    off (selfcheck.py), so that a Block rule has no rule in pf meanwhile, its Suricata lines going on; late: that, or
+    switching them on again, is not done yet."""
     conf = tables.settings(config)
     aliases = tables.present(config)
     known = (tables.load_catalogue(catalogue_path).get('protocols') or {})
@@ -159,7 +162,9 @@ def rules(config=tables.CONFIG, status_path=STATUS, suricata_path=SURICATA, cata
                     'suricata': found}
     gone = sum(1 for key, rule in (applied or {}).items() if key not in out and rule['enabled']) \
         if conf['classify'] and applied is not None and kept.get('classify') is True else 0
-    return {'rules': out, 'gone': gone, 'ids': ids(config, ids_pidfile),
+    late = safemode.late('block')
+    return {'rules': out, 'gone': gone, 'off': safemode.held('block') and not late, 'late': late,
+            'ids': ids(config, ids_pidfile),
             'suricata': {'at': written.get('at'), 'lines': written.get('lines', 0), 'errors': written.get('errors') or [],
                          'engine': written.get('engine') if isinstance(written.get('engine'), dict) else None}}
 
@@ -273,6 +278,9 @@ def report(status_path=STATUS, config=tables.CONFIG, catalogue_path=tables.CATAL
                    'addresses': sum((held or {}).values()) if held is not None else None},
         'unknown': len(load(UNKNOWN, [])), 'project': os.path.isdir(PROJECT),
         'blocking': {'apps': sorted(blocked), 'pending': sorted(asked - set(blocked)), 'log': conf['block_log'],
+                     # switched off by the self-check (selfcheck.py): what is chosen stays chosen, and pf blocks
+                     # nothing of it; late: that, or switching it on again, is not done yet
+                     'off': safemode.held('block') and not safemode.late('block'), 'late': safemode.late('block'),
                      'rules': sum(len(block['rules']) for block in policy.values()),
                      'cut': totals.get('cut', 0), 'states': totals.get('cut_states', 0),
                      'dropped': totals.get('cut_dropped', 0), 'packets': sum(stopped.values()),

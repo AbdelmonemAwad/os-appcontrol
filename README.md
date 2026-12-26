@@ -257,9 +257,10 @@ in the coprocessor first where os-xgs-npu is installed:
 - **handed back** - a connection the coprocessor dropped stays dropped there while its sender goes on
   sending (os-xgs-npu's `hwdrop.py`). `cut.py` writes down each server whose connections were dropped,
   with its application and the block it was dropped for - every device, or a rule of the Rules tab - and
-  nothing of the device - no address, port or time - and `cut.py release` - run by Apply and by the
-  removal - hands back, by their servers, those of a block that no longer stands - an application no longer
-  blocked, or the rule they were dropped for removed while another still blocks it - unless a block still
+  nothing of the device - no address, port or time - and `cut.py release` - run by Apply, by the
+  removal and by the self-check as it switches the blocks off - hands back, by their servers, those of a
+  block that no longer stands - an application no longer blocked, the rule they were dropped for removed
+  while another still blocks it, or every block while they are switched off - unless a block still
   standing holds the same server. pf then decides their packets
   again, their states gone. The list is written under a lock that a cut holds only while it adds to it,
   so Apply's hand-back never waits out a cut; a hand-back has 30 seconds, its whole flow table read, and
@@ -351,7 +352,8 @@ rule:
     with its parser on in OPNsense's `suricata.yaml`: TLS, HTTP, DNS, QUIC, SSH, SMTP, IMAP, FTP, Telnet,
     DHCP, SNMP, NTP, TFTP, NFS, Kerberos, SMB, VNC, RDP, SIP, MQTT and Modbus;
   - `drop` for Block, which Suricata does in the Intrusion Detection's IPS mode and alerts on in its IDS
-    mode, `alert` for Alert; its source as the addresses it holds now, `!` before it inverted, and never the
+    mode, `alert` for Alert, while the self-check has the blocks switched off too.
+    The rule's source as the addresses it holds now, `!` before it inverted, and never the
     firewall itself: its own addresses, every one `ifconfig -a` lists, are taken out of every source - any is
     every address but them, an inverted source leaves them out with its own, one inside a source's network
     is an exception in its group (`[network,!address]`, Suricata's own way of writing it). A group that
@@ -539,9 +541,9 @@ writes no such rule: its tables are aliases, and a rule names them like any othe
   device's IPv6 address is blocked, in pf, the cut and Suricata alike. An alias holding both its addresses
   leaves the device out.
 - **the Intrusion Detection's own changes** - a line changed by its sid on the Intrusion Detection's page keeps
-  the change while its rule stands. Whether an Intrusion Detection policy - "alert to drop" for every ruleset,
-  say - reaches a local file such as this one was not read: it would turn the plugin's Alert rules into drops,
-  and it is the lab's.
+  the change while its rule stands. An Intrusion Detection policy reaches the plugin's file as well: one whose
+  action is drop - "alert to drop" for every ruleset, say - turns the Alert rules into drops (seen on the
+  second XGS 3300: [What is tested](#what-is-tested)).
 - **who may make Suricata drop** - the page's privilege (`page-firewall-appcontrol`) writes the Intrusion
   Detection's local rules and runs `ids reload`: a user with this page and not the Intrusion Detection's can
   make Suricata drop. It adds nothing to what the page could do already - its Block rules block in pf - and
@@ -1202,6 +1204,42 @@ signed with the project's release key (`release.json` and its Ed25519 signature,
 ## Where it fits
 
 It is one part of the [os-xgs-npu](https://github.com/AbdelmonemAwad/os-xgs-npu) project, which puts OPNsense on Sophos XGS hardware, and works the way its other plugins do: changes by pull request, a release installed from **XGS: Updates**, its Arabic in [opnsense-arabic](https://github.com/AbdelmonemAwad/opnsense-arabic)'s catalogue. It installs the same on a plain OPNsense, where pf alone holds the tables and the page says so.
+
+<!-- selfcheck: begin - written by os-xgs-npu's tools/selfcheck/generate.py from selfcheck.json -->
+
+## Self-check
+
+At boot, after every update of OPNsense and after every install or update of the plugin, Application Control looks at
+what it relies on in OPNsense as it is on this firewall now: the files, classes, methods, configd actions and
+templates its `contract.json` names, and what its own checks read (`configctl appcontrol selfcheck` runs it by
+hand). Where something of a part no longer holds, that part alone is switched off - the rest of the plugin
+and the traffic go on - and OPNsense's status, the bell in its header, names it, where it is in use, until a
+later check passes again: within the hour, at the next boot or after the next update. Each part in use that is
+switched off is an error line in the system log under `appcontrol`, which os-xgs-npu's problem reporter sends,
+keeps or leaves as its owner chose.
+
+| Part | Switched off | What it looks at |
+|---|---|---|
+| Application blocks | No block rule is registered and no connection is cut, a cut under way stopping there; those the coprocessor dropped for a block are handed back to the host. The page says that the blocks are off. A Block rule of the Rules tab goes on in the Intrusion Detection, which drops in IPS mode what Suricata itself names. The classifier goes on naming the applications, unless nDPI itself is missing. The table of a blocked application takes no address meanwhile and empties as its addresses expire. A connection opened meanwhile, or of an application chosen to be blocked meanwhile, is not cut later. | The block rules as OPNsense's own classes write them (each a quick block that still matches its application's table), nDPI's CSV read as the classifier reads it - a capture of a DNS question named DNS - and the firewall class the rules are registered with. |
+
+Also looked at, each a warning in the system log that switches nothing off: nDPI's catalogue read as the
+classifier reads it (`ndpi-catalogue`), by which only the tables of the categories are filled; what an Apply uses
+of OPNsense's, its alias class and the filter's reload among it; while classifying is on, the
+classifier running (`classifier`); the programs its configd actions, the self-check's cron entry and hooks and
+rc.d/appcontrol run - each there and executable, with the interpreter its first line names (`own-commands`);
+and its own files: the firewall hook, the classifier's rc.d script and the modules the classifier imports
+(`own-files`).
+
+What cannot be looked at for a while - a library of PHP's or Python's left out in the middle of an
+update, the firewall short of memory or room - is no failure: every part stays as it is, on or off,
+a line in the system log says so, and the next hour looks again. What still fails after three hours of that,
+with the library still left out, has failed.
+
+The self-checks of all the plugins installed look one after another, never all at once. The record of the
+last one is `/var/db/os-appcontrol/selfcheck.json`. It cannot see what no file and no command shows: how OPNsense
+behaves with real traffic.
+
+<!-- selfcheck: end -->
 
 ## Licence
 

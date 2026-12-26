@@ -48,6 +48,7 @@ import tables                                                            # noqa:
 import apps                                                              # noqa: E402
 import classify                                                          # noqa: E402
 
+os.environ['SELFCHECK_RECORD'] = ''     # nothing switched off by the self-check, wherever this runs
 # Every address here is a documentation one, which Python's ipaddress does not take for the internet's: they
 # stand for it here, as servers out there - but for 203.0.113.0/24, which stands for a site the firewall
 # reaches over a VPN or a route, its addresses private ones.
@@ -227,6 +228,10 @@ check('wanted: a table for every category, and one for each application chosen t
       ['appcontrol_YouTube', 'appcontrol_cat_Network', 'appcontrol_cat_Video', 'appcontrol_cat_Web'])
 check('wanted: described as the plugin\'s, nDPI\'s name kept', w['appcontrol_cat_Web']['description'],
       'Application Control: category Web')
+for none in ({}, {'categories': {}, 'protocols': {}}):
+    w = tables.wanted({'classify': True, 'apps': ['DNS'], 'blocked': ['YouTube']}, none)
+    check('wanted, nothing known of nDPI\'s applications (%r): each one chosen keeps its table, so its block comes back '
+          'with nDPI' % none, sorted(w), ['appcontrol_DNS', 'appcontrol_YouTube'])
 w = tables.wanted({'classify': True, 'apps': ['Apple-Music', 'Apple_Music']},
                   {'categories': {}, 'protocols': {'Apple-Music': 'Music', 'Apple_Music': 'Music'}})
 check('two applications that meet in one name: two aliases', len(w), 2)
@@ -1943,6 +1948,30 @@ with tempfile.TemporaryDirectory() as tmp:
           {k: report['blocking'][k] for k in ('apps', 'pending', 'log', 'cut', 'states', 'dropped', 'packets', 'hardware')},
           {'apps': ['YouTube'], 'pending': ['TikTok'], 'log': True, 'cut': 3, 'states': 5, 'dropped': 2, 'packets': 15,
            'hardware': None})
+    record = os.path.join(tmp, 'selfcheck.json')
+    with open(record, 'w') as handle:
+        json.dump({'off': {'block': {'since': 1, 'checks': ['ndpi-csv']}}}, handle)
+    os.environ['SELFCHECK_RECORD'] = record
+    try:
+        meanwhile = status.report(os.path.join(tmp, 'status.json'), config, os.path.join(tmp, 'ndpi.json'),
+                                  os.path.join(tmp, 'none.pid'), os.path.join(tmp, 'pfctl'), os.path.join(tmp, 'none'), hw)
+        meanwhile_rules = status.rules(config, os.path.join(tmp, 'status.json'), os.path.join(tmp, 'none.json'),
+                                       os.path.join(tmp, 'ndpi.json'), os.path.join(tmp, 'none.pid'))
+        with open(record, 'w') as handle:
+            json.dump({'off': {}, 'due': {'block': 1}}, handle)
+        owed = status.report(os.path.join(tmp, 'status.json'), config, os.path.join(tmp, 'ndpi.json'),
+                             os.path.join(tmp, 'none.pid'), os.path.join(tmp, 'pfctl'), os.path.join(tmp, 'none'), hw)
+        owed_rules = status.rules(config, os.path.join(tmp, 'status.json'), os.path.join(tmp, 'none.json'),
+                                  os.path.join(tmp, 'ndpi.json'), os.path.join(tmp, 'none.pid'))
+    finally:
+        os.environ['SELFCHECK_RECORD'] = ''
+    check('status.py: whether the self-check has the blocks switched off, for both tabs; what is chosen as it was', (
+        report['blocking']['off'], meanwhile['blocking']['off'], meanwhile_rules['off'], meanwhile['blocking']['apps']),
+        (False, True, True, ['YouTube']))
+    check('status.py: passed again and its switching on still due - pf has no block rule yet, and both tabs say that it '
+          'is not done yet, not that they are off', (owed['blocking']['off'], owed['blocking']['late'], owed_rules['off'],
+                                                     owed_rules['late'], meanwhile['blocking']['late']),
+          (False, True, False, True, False))
     with open(hw, 'w') as handle:
         handle.write('# os-xgs-npu\ndef drop_ends(groups, path=None):\n    return 0\n\n\n'
                      'def release_addresses(contains):\n    return 0\n')

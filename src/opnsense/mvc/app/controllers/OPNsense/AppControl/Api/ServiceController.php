@@ -50,7 +50,10 @@ class ServiceController extends ApiControllerBase
     public function searchAppsAction()
     {
         $rows = [];
-        foreach (($this->json('status')['apps'] ?? []) as $app) {
+        $status = $this->json('status');
+        /* the blocks switched off by the self-check: a row blocked by choice is not blocked meanwhile */
+        $off = !empty($status['blocking']['off']);
+        foreach (($status['apps'] ?? []) as $app) {
             if (!is_array($app)) {
                 continue;
             }
@@ -65,6 +68,7 @@ class ServiceController extends ApiControllerBase
                 'chosen' => !empty($app['chosen']),
                 'entries' => isset($app['entries']) ? (int)$app['entries'] : null,
                 'blocked' => !empty($app['blocked']),
+                'blocks_off' => $off,
                 'block_pending' => !empty($app['block_pending']),
                 'ruled' => !empty($app['ruled']),
                 'rules' => (int)($app['rules'] ?? 0),

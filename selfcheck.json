@@ -1,0 +1,44 @@
+{
+ "selfcheck": 1,
+ "plugin": "os-appcontrol",
+ "scripts": "appcontrol",
+ "tag": "appcontrol",
+ "title": "Application Control",
+ "location": "/ui/appcontrol",
+ "status": "AppControlSelfCheck",
+ "parts": {
+  "block": {
+   "name": "the application blocks",
+   "label": "Application blocks",
+   "off": "No block rule is registered and no connection is cut, a cut under way stopping there; those the coprocessor dropped for a block are handed back to the host. The page says that the blocks are off. A Block rule of the Rules tab goes on in the Intrusion Detection, which drops in IPS mode what Suricata itself names. The classifier goes on naming the applications, unless nDPI itself is missing. The table of a blocked application takes no address meanwhile and empties as its addresses expire. A connection opened meanwhile, or of an application chosen to be blocked meanwhile, is not cut later.",
+   "looks": "The block rules as OPNsense's own classes write them (each a quick block that still matches its application's table), nDPI's CSV read as the classifier reads it - a capture of a DNS question named DNS - and the firewall class the rules are registered with."
+  }
+ },
+ "contract": {
+  "classes:OPNsense\\Firewall\\Plugin": "block"
+ },
+ "skip": [
+  "files:/usr/local/opnsense/mvc/app/views/layout_partials/base_bootgrid_table.volt",
+  "files:/usr/local/opnsense/mvc/app/views/layout_partials/base_dialog.volt",
+  "files:/usr/local/opnsense/mvc/app/views/layout_partials/base_form.volt"
+ ],
+ "firewall": {
+  "part": "block",
+  "marker": "Application Control: ",
+  "function": "appcontrol_firewall",
+  "samples": [
+   {"prio": 1, "conf": {"ipprotocol": "inet", "descr": "Application Control: self-check sample", "to": "<appcontrol_selfcheck>", "direction": "in", "type": "block", "log": false, "quick": true}},
+   {"prio": 1, "conf": {"ipprotocol": "inet6", "descr": "Application Control: self-check sample, from", "from": "2001:db8::/32", "from_not": true, "to": "<appcontrol_selfcheck>", "direction": "in", "type": "block", "log": true, "quick": true}}
+  ]
+ },
+ "own": [
+  "src/etc/inc/plugins.inc.d/appcontrol.inc",
+  "src/etc/rc.d/appcontrol",
+  "src/opnsense/scripts/appcontrol/apps.py",
+  "src/opnsense/scripts/appcontrol/capture.py",
+  "src/opnsense/scripts/appcontrol/ndpi.py",
+  "src/opnsense/scripts/appcontrol/tables.py"
+ ],
+ "warnings": "Also looked at, each a warning in the system log that switches nothing off: nDPI's catalogue read as the\nclassifier reads it (`ndpi-catalogue`), by which only the tables of the categories are filled; what an Apply uses\nof OPNsense's, its alias class and the filter's reload among it; while classifying is on, the\nclassifier running (`classifier`); the programs its configd actions, the self-check's cron entry and hooks and\nrc.d/appcontrol run - each there and executable, with the interpreter its first line names (`own-commands`);\nand its own files: the firewall hook, the classifier's rc.d script and the modules the classifier imports\n(`own-files`).",
+ "models": ["OPNsense\\AppControl\\AppControl"]
+}

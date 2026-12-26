@@ -18,7 +18,8 @@ longer blocked handed back.
                         cut the connections the JSON file lists, print a JSON summary (classify.py, which gives
                         what is blocked for whom as it holds it, in the policy file)
     cut.py release      hand back from hardware what was dropped for an application no longer blocked,
-                        print a JSON summary (the page's Apply, and the plugin's removal)
+                        print a JSON summary (the page's Apply, the plugin's removal, and the self-check as it
+                        switches the blocks off)
 
 A blocked application's block rule (plugins.inc.d/appcontrol.inc) stops new connections to the servers
 in its table, and pf's states keep the connections opened before. classify.py names each connection
@@ -68,8 +69,8 @@ taking no protocol - is asked nothing (hardware(): too old): what it dropped cou
 A connection the coprocessor dropped stays dropped there while its sender goes on sending (os-xgs-npu's
 hwdrop.py, release_addresses()). The servers whose connections were dropped are written down (DROPPED),
 each with its application and nothing of the device, and `release` hands back by address those of an
-application no longer blocked - unchosen, its table gone, classifying off, the plugin removed - unless an
-application still blocked holds the same server. The host then decides its frames again: its pf state
+application no longer blocked - unchosen, its table gone, classifying off, the plugin removed, the blocks
+switched off by the self-check, when none is - unless an application still blocked holds the same server. The host then decides its frames again: its pf state
 is gone, so they meet the rules as a new connection's. With os-xgs-npu gone since, nothing is in hardware
 to hand back, and those are let go; with its hwdrop.py there and not to be used - too old, or failing to
 load - they are kept for the next release.
@@ -95,6 +96,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import tables                                                            # noqa: E402
+import safemode                                                          # noqa: E402
 
 STATE = '/var/db/os-appcontrol'
 DROPPED = STATE + '/dropped.json'
@@ -114,9 +116,12 @@ RESOLVERS = 16          # names looked up at once
 NAMES_MOST = 2000       # names looked up in one run; the connections of any other are cut alone
 
 HW_DEADLINE = 5         # seconds a cut's hardware step may take; then the pf cut goes on without it
-RELEASE_DEADLINE = 30   # seconds a release's may take: it reads the whole flow table, and only Apply waits for it
+RELEASE_DEADLINE = 30   # seconds a release's may take: it reads the whole flow table, and no cut waits for it
+OFF = 'the blocks are switched off by the self-check: nothing cut'
+RULES = re.compile(r'^block\b.*<appcontrol_', re.M)    # a block rule of the plugin's, as pfctl -sr prints it
 UNKNOWN = 'unknown'     # how many a hardware step dropped or handed back, when it was left at its deadline
 _left = []              # the hardware steps left at their deadline, while they still run
+_loaded = False         # whether held() has found a block rule of the plugin's in pf in this run
 _hwdrop = {}
 
 
@@ -623,6 +628,8 @@ def cut(conns, now=None, ask=None, config=None, policy=None):
     all_states = states(text)
     conns_read = [conn for _, conn in read]
     cuts = to_cut(conns_read, all_states, listed)
+    if held():
+        return switched_off(summary)
     # on the coprocessor first: each state's ends apart, with its protocol, as os-xgs-npu's ja4_cut.py
     # gives them to hwdrop.drop_ends()
     groups = [(proto, ends) for sid, proto, ends, _age, _over in all_states if sid in cuts]
@@ -635,12 +642,19 @@ def cut(conns, now=None, ask=None, config=None, policy=None):
         problem = write_down({(conns_read[i].app, conns_read[i].rule, conns_read[i].server[0]) for i in set(cuts.values())})
         if problem:
             summary['errors'].append(problem)
+        if held():
+            # the release the self-check ran as it switched them off did not see what is written down only now
+            summary['errors'].extend(release(config)['errors'])
+            return switched_off(summary)
     by_conn = {}
     for sid, i in cuts.items():
         by_conn.setdefault(i, []).append(sid)
     order = sorted(by_conn)
     killed = set()
     for at, i in enumerate(order):
+        if held():
+            switched_off(summary)
+            break
         if time.monotonic() - started > BUDGET:
             summary['left'] = [read[j][0] for j in order[at:]]
             summary['errors'].append('%d connection(s) not reached within %g s: given back to be cut again'
@@ -660,6 +674,32 @@ def cut(conns, now=None, ask=None, config=None, policy=None):
         % (summary['cut'], summary['states'], summary['tabled'], summary['alone'], '' if dropped is None else
            ', how many dropped in hardware first not known' if dropped == UNKNOWN else
            ', %d dropped in hardware first' % dropped))
+    return summary
+
+
+def held():
+    """Whether the self-check (selfcheck.py) holds the cuts back: while it has the blocks switched off, and as it
+    switches them on again until pf has a block rule of the plugin's. Another step of that still to be done - the
+    classifier told to look again - holds nothing back: the rules that are there need the servers a cut puts in
+    their tables. Rules that cannot be read are taken for not there."""
+    global _loaded
+    if safemode.off('block') is not None:
+        _loaded = False
+        return True
+    if not safemode.late('block') or _loaded:
+        return False
+    try:
+        done = subprocess.run([PFCTL, '-sr'], capture_output=True, text=True, errors='replace', timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return True
+    _loaded = bool(RULES.search(done.stdout or ''))
+    return not _loaded
+
+
+def switched_off(summary):
+    """A cut under way as the self-check switches the blocks off (selfcheck.py) ends there: no state is killed any
+    more, and the connections left are not given back."""
+    summary['notes'] = [OFF]
     return summary
 
 
@@ -696,7 +736,9 @@ def release(config=None):
         if not conf['read']:
             summary['errors'].append('%s could not be read: nothing handed back' % config)
             return summary
-        blocking = tables.policy(conf, tables.present(config))
+        # switched off by the self-check (selfcheck.py), or its rules not there again yet, no block stands: all of it
+        # goes back to the host
+        blocking = {} if held() else tables.policy(conf, tables.present(config))
         standing = [still_drops(r, blocking) for r in rows]
         gone = [r for r, stands in zip(rows, standing) if not stands]
         if not gone:
@@ -707,8 +749,8 @@ def release(config=None):
                                      % ('has no release_addresses() - too old' if found == 'old'
                                         else 'could not be loaded'))
             return summary
-        held = {r['server'] for r, stands in zip(rows, standing) if stands}
-        addresses = {r['server'] for r in gone} - held
+        blocked = {r['server'] for r, stands in zip(rows, standing) if stands}
+        addresses = {r['server'] for r in gone} - blocked
         released = None if found == 'absent' else release_in_hardware(addresses) if addresses else 0
         summary['released'] = released
         if released == UNKNOWN:
@@ -754,7 +796,10 @@ def main(argv):
         print(json.dumps({'errors': ['usage: cut.py cut <file> | cut.py release']}))
         return 0
     try:
-        if verb == 'cut':
+        if verb == 'cut' and held():
+            # switched off by the self-check (selfcheck.py), or its rules not there again yet: nothing is cut
+            print(json.dumps({'cut': 0, 'notes': [OFF]}))
+        elif verb == 'cut':
             # one run at a time is classify.py's: it runs the next once this one has ended
             found = load(argv[2], None)
             if not isinstance(found, list):

@@ -30,14 +30,15 @@ with an application not blocked; a connection of an application no longer blocke
 for whom as the classifier holds it (its policy file), not by config.xml as saved, its rule's source resolved again:
 a rule switched off and not applied still cuts, one not applied does not, a device its source no longer holds is
 left, another rule of its application holding it cuts it, and a change of the policy while the run goes is judged
-by before the kills; the kills stopped at
-the run's budget and the connections not reached given back; without hwdrop.py pf alone; one too old - no
+by before the kills; the kills stopped where the self-check switches the blocks off as the run goes - before the
+hardware step, as it runs, what it dropped handed back, and between two kills - and at the run's budget and the connections not reached given back; without hwdrop.py pf alone; one too old - no
 release_addresses() - or not loading asked nothing; a hardware step that fails or passes its deadline says
 "unknown" and the pf cut goes on at once; the module search path left as it was; what was dropped written down
 - the application and the server, nothing of the device, each once - and nothing when nothing was; the
 hand-back of what an application no longer blocked had dropped - by its servers, less a server an application
-still blocked holds - with classifying off, its alias gone, os-xgs-npu gone, too old or not loading (kept for
-the next), the step failing or past its own deadline (kept for the next), and nothing written down; the lock:
+still blocked holds - with classifying off, its alias gone, the blocks switched off by the self-check (all of it),
+os-xgs-npu gone, too old or not loading (kept for the next), the step failing or past its own deadline (kept for
+the next), and nothing written down; the lock:
 a cut never waits for a release, a release for another; the command line's answers.
 """
 import contextlib
@@ -55,6 +56,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), 'src', 'opnsense', 'scripts', 'appcontrol'))
 import cut                                                               # noqa: E402
 
+os.environ['SELFCHECK_RECORD'] = ''     # nothing switched off by the self-check, wherever this runs
 failures = 0
 checks = 0
 
@@ -609,6 +611,69 @@ with tempfile.TemporaryDirectory() as tmp:
     summary = cut.release(config(tmp, blocked='TikTok', apps=('TikTok',)))
     check('the rule removed, its application blocked for every device since: nothing handed back - it would be cut for '
           'every device anyway', (calls(log), summary['released'], len(cut.entries())), ([], None, 1))
+    # switched off by the self-check, no block stands, whatever is chosen
+    cut.keep([{'app': 'TikTok', 'rule': '', 'server': '198.51.100.42'},
+              {'app': 'TikTok', 'rule': RULE_B, 'server': '198.51.100.43'}])
+    log = setup(tmp)
+    EVENTS.result = 2
+    record = os.path.join(tmp, 'selfcheck.json')
+    with open(record, 'w') as handle:
+        json.dump({'off': {'block': {'since': 1, 'checks': ['ndpi-csv']}}}, handle)
+    os.environ['SELFCHECK_RECORD'] = record
+    try:
+        summary = cut.release(config(tmp, blocked='TikTok', apps=('TikTok',)))
+    finally:
+        os.environ['SELFCHECK_RECORD'] = ''
+    check('the blocks switched off by the self-check: all of it handed back, though TikTok is still chosen to be blocked',
+          (calls(log), summary['released'], summary['errors'], cut.entries()),
+          (['hwdrop release_addresses ["198.51.100.42", "198.51.100.43"]'], 2, [], []))
+
+    # passed again, the filter reload that brings its rules back not done yet: no block stands, and none is cut
+    with open(record, 'w') as handle:
+        json.dump({'off': {}, 'due': {'block': 1}}, handle)
+    log = setup(tmp)
+    EVENTS.result = 3
+    os.environ['SELFCHECK_RECORD'] = record
+    try:
+        summary = cut.cut(CONNS, NOW, ask=ask)
+    finally:
+        os.environ['SELFCHECK_RECORD'] = ''
+    asked = calls(log)
+    check('the switching on still due: no state killed, nothing dropped in hardware, said',
+          (kills(asked), [a for a in asked if a.startswith('hwdrop')], summary['cut'], summary['notes'], cut.entries()),
+          ([], [], 0, [cut.OFF], []))
+    with open(record, 'w') as handle:
+        json.dump({'off': {'block': {'since': 1, 'checks': ['ndpi-csv']}}}, handle)
+
+    # switched off while a cut runs: it ends there. `when` has the record written as that step ends
+    def cut_switched_off(step):
+        log = setup(tmp)
+        EVENTS.result = 3
+        real = getattr(cut, step)
+
+        def when(*args, **kwargs):
+            answer = real(*args, **kwargs)
+            os.environ['SELFCHECK_RECORD'] = record
+            return answer
+
+        setattr(cut, step, when)
+        try:
+            return cut.cut(CONNS, NOW, ask=ask), [' '.join(a.split()[:2]) for a in calls(log) if not a.startswith('pfctl -t')]
+        finally:
+            setattr(cut, step, real)
+            os.environ['SELFCHECK_RECORD'] = ''
+
+    summary, asked = cut_switched_off('to_cut')
+    check('the blocks switched off as a cut lists the states: nothing dropped in hardware, no state killed, said',
+          (asked, summary['cut'], summary['states'], summary['notes'], summary['left'], cut.entries()),
+          (['pfctl -ss'], 0, 0, [cut.OFF], [], []))
+    summary, asked = cut_switched_off('drop_in_hardware')
+    check('switched off as the coprocessor drops them: handed back by the cut itself, nothing left written down, no state '
+          'killed', (asked, summary['cut'], summary['states'], summary['notes'], summary['errors'], cut.entries()),
+          (['pfctl -ss', 'hwdrop drop_ends', 'hwdrop release_addresses'], 0, 0, [cut.OFF], [], []))
+    summary, asked = cut_switched_off('kill')
+    check('switched off as the first connection is cut: the others left alone and not given back',
+          (summary['cut'], summary['notes'], summary['left'], len(kills(asked)) < 4), (1, [cut.OFF], [], True))
 
 # ------------------------------------------------------------------------------------------- the command line
 
