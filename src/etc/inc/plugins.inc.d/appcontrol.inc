@@ -26,6 +26,26 @@
  * block rule of the Rules tab gives one from its source alone.
  */
 
+/* selfcheck: begin - written by os-xgs-npu's tools/selfcheck/generate.py from selfcheck.json */
+
+/*
+ * Whether the self-check (scripts/appcontrol/selfcheck.py) switched a part of the plugin off: its record names
+ * the part under "off". APPCONTROL_SELFCHECK_RECORD, where defined, is the record read instead - '' none: the
+ * self-check's own dry run defines it so, to look at what the hook registers with nothing switched off. What
+ * the hook catches it keeps in $GLOBALS['appcontrol_selfcheck_error'], for that dry run to fail on.
+ */
+function appcontrol_selfcheck_off($part)
+{
+    $path = defined('APPCONTROL_SELFCHECK_RECORD') ? APPCONTROL_SELFCHECK_RECORD : '/var/db/os-appcontrol/selfcheck.json';
+    if ($path === '' || !is_readable($path)) {
+        return false;
+    }
+    $record = json_decode((string)@file_get_contents($path), true);
+    return is_array($record) && is_array($record['off'] ?? null) && is_array($record['off'][$part] ?? null);
+}
+
+/* selfcheck: end */
+
 use OPNsense\Firewall\Alias;
 use OPNsense\Firewall\Plugin;
 
@@ -76,11 +96,27 @@ function appcontrol_enabled()
  */
 function appcontrol_firewall(Plugin $fw)
 {
-    global $config;
-
-    if (!appcontrol_enabled()) {
+    /* the self-check (scripts/appcontrol/selfcheck.py) switched the blocks off: no rule, until a check passes */
+    if (!appcontrol_enabled() || appcontrol_selfcheck_off('block')) {
         return;
     }
+    /* a rule this hook cannot register must not stop the ruleset from loading (os-xgs-npu issue 969): said in
+     * the system log, kept for the self-check's dry run, and the reload goes on */
+    try {
+        appcontrol_block_rules($fw);
+    } catch (\Throwable $e) {
+        $GLOBALS['appcontrol_selfcheck_error'] = $e->getMessage();
+        syslog(LOG_ERR, 'appcontrol: the block rules were left out: ' . $e->getMessage());
+    }
+}
+
+/*
+ * The rules themselves, as appcontrol_firewall() above describes them.
+ */
+function appcontrol_block_rules(Plugin $fw)
+{
+    global $config;
+
     $general = $config['OPNsense']['AppControl']['general'] ?? [];
     if (!is_array($general)) {
         $general = [];

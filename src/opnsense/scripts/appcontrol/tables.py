@@ -160,8 +160,10 @@ def wanted(conf, catalogue):
     """{alias name: {'kind', 'name', 'description'}} the settings ask for: nothing while classifying is
     off; else a table for every category of the installed nDPI and one for each application chosen
     that nDPI knows - in Application tables, in Blocked applications or in a rule of the Rules tab
-    switched on, a block rule being on its table. Names are given in order, categories first, and a name
-    already given makes the later one take its suffix."""
+    switched on, a block rule being on its table. Where nothing is known of nDPI's applications - ndpiReader
+    away, or its list not read - each one chosen keeps its table: without it, its block rule would not come
+    back with nDPI, but at the next Apply. Names are given in order, categories first, and a name already
+    given makes the later one take its suffix."""
     if not conf.get('classify'):
         return {}
     out = {}
@@ -180,7 +182,7 @@ def wanted(conf, catalogue):
         give(CATEGORY_PREFIX, name, 'category', DESCRIPTION + 'category ' + name)
     known = catalogue.get('protocols') or {}
     for app in sorted(tabled(conf)):
-        if app in known:
+        if app in known or not known:
             give(PREFIX, app, 'application', DESCRIPTION + app)
     return out
 

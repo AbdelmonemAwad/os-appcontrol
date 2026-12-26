@@ -32,7 +32,9 @@ lines than a rule takes; the
 template rendered - one comment line for each rule, then its lines, each well formed, under Suricata's limit, its
 sid its own; the file written in one step, not again when nothing changed, removed when classifying is off or no
 rule gives a line; config.xml or the template not to be read leaving the file as it was; a line past the limit
-taking its rule out, said; the command line's answers, never a fault raised.
+taking its rule out, said; while the self-check has the blocks switched off, no line of a Block rule, the other
+lines as they were, and after it the file as before; the command line's answers - configctl's "OK" and its "Error (1)",
+which end with status 0 alike, told apart - and never a fault raised.
 """
 import hashlib
 import json
@@ -53,6 +55,7 @@ import ndpi                                                              # noqa:
 import tables                                                            # noqa: E402
 import suricata_rules as sr                                              # noqa: E402
 
+os.environ['SELFCHECK_RECORD'] = ''     # nothing switched off by the self-check, wherever this runs
 failures = 0
 checks = 0
 
@@ -542,6 +545,19 @@ with tempfile.TemporaryDirectory() as tmp:
           'applied, the digests kept', (summary['changed'], '# rule 1: block YouTube from Kids' in text,
                                         'app-layer-protocol:ssh' in text, json.load(open(state))['applied'] == applied),
           (False, True, True, True))
+    # the blocks switched off by the self-check
+    dropping = open(rules_file).read()
+    record = os.path.join(tmp, 'selfcheck.json')
+    with open(record, 'w') as handle:
+        json.dump({'off': {'block': {'since': 1, 'checks': ['ndpi-catalogue']}}}, handle)
+    os.environ['SELFCHECK_RECORD'] = record
+    try:
+        summary = refresh()
+    finally:
+        os.environ['SELFCHECK_RECORD'] = ''
+    check('the blocks switched off by the self-check: the Block rule\'s lines go on dropping, the file as it was', (
+        summary['changed'], 'drop ' in [line[:5] for line in dropping.splitlines()], open(rules_file).read() == dropping,
+        summary['rules'][U[1]]['lines'] > 0, summary['rules'][U[1]]['reason']), (False, True, True, True, None))
     os.remove(state)
     summary = refresh()
     check('nothing applied kept - /var lost at a boot: a refresh writes as config.xml says', (
@@ -664,7 +680,7 @@ with tempfile.TemporaryDirectory() as tmp:
         status, answer = main('remove')
         check('removed again: nothing changed', answer['changed'], False)
         reloads = os.path.join(tmp, 'reloads')
-        program(os.path.join(tmp, 'configctl'), '#!/bin/sh\necho "$*" >> %s\n' % reloads)
+        program(os.path.join(tmp, 'configctl'), '#!/bin/sh\necho "$*" >> %s\necho OK\n' % reloads)
         sr.CONFIGCTL = os.path.join(tmp, 'configctl')
         status, answer = main('start')
         check('suricata_rules.py start - the classifier\'s start: written as config.xml says, then the Intrusion Detection\'s '
@@ -679,12 +695,27 @@ with tempfile.TemporaryDirectory() as tmp:
         with open(state, 'w') as handle:
             json.dump(dict(kept_state, applied=sr.applied_from({'classify': True, 'rules': [
                 dict(rule(number=1, uuid=U[6], app='TLS', source=['Teachers']))]})), handle)
-        program(os.path.join(tmp, 'configctl'), '#!/bin/sh\necho "$*" >> %s\nexit 1\n' % reloads)
+        # a reload that failed: configctl prints it and ends with status 0, as for one that was done
+        program(os.path.join(tmp, 'configctl'), '#!/bin/sh\necho "$*" >> %s\necho "Error (1)"\n' % reloads)
+        runs, sr.status.running = sr.status.running, lambda pidfile, runs: 1234
         status, answer = main('refresh')
         check('suricata_rules.py refresh, the file changed and the reload failing: said, exit 0',
               (status, answer['changed'], answer['reload'], answer['errors']),
-              (0, True, 'configctl ids reload ended with status 1', ['configctl ids reload ended with status 1']))
-        program(os.path.join(tmp, 'configctl'), '#!/bin/sh\necho "$*" >> %s\n' % reloads)
+              (0, True, 'configctl ids reload: Error (1)', ['configctl ids reload: Error (1)']))
+        sr.status.running = lambda pidfile, runs: None if (pidfile, runs) == ('/var/run/suricata.pid', 'suricata') else 1
+        check('the same with no Suricata running, as an OPNsense before 26.7.11 answers for one it has nobody to tell: done',
+              sr.reload_ids(), 'ok')
+        for body, want in (('echo "Error (2)"', 'configctl ids reload: Error (2)'),
+                           ('echo "configd not there" >&2; exit 255', 'configctl ids reload: configd not there'),
+                           ('exit 255', 'configctl ids reload: no answer, status 255'),
+                           ('exit 0', 'configctl ids reload: no answer, status 0')):
+            program(os.path.join(tmp, 'configctl'), '#!/bin/sh\n%s\n' % body)
+            check('configctl: %s - not done, said' % body, sr.reload_ids(), want)
+        kept_wait, sr.CONFIGCTL_WAIT = sr.CONFIGCTL_WAIT, 0
+        check('no answer once configctl itself has waited its 120 s: still under way, not asked for again', sr.reload_ids(),
+              'ok')
+        sr.CONFIGCTL_WAIT, sr.status.running = kept_wait, runs
+        program(os.path.join(tmp, 'configctl'), '#!/bin/sh\necho "$*" >> %s\necho OK\n' % reloads)
         os.remove(reloads)
         status, answer = main('refresh')
         check('the next refresh, nothing changed since: the reload that failed asked for again, and done',

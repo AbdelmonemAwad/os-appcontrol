@@ -1,0 +1,297 @@
+{
+ "firewall": {
+  "constant": "APPCONTROL_SELFCHECK_RECORD",
+  "error": "appcontrol_selfcheck_error",
+  "function": "appcontrol_firewall",
+  "hook": "/usr/local/etc/inc/plugins.inc.d/appcontrol.inc",
+  "marker": "Application Control: ",
+  "nat": false,
+  "part": "block",
+  "samples": [
+   {
+    "conf": {
+     "descr": "Application Control: self-check sample",
+     "direction": "in",
+     "ipprotocol": "inet",
+     "log": false,
+     "quick": true,
+     "to": "<appcontrol_selfcheck>",
+     "type": "block"
+    },
+    "prio": 1
+   },
+   {
+    "conf": {
+     "descr": "Application Control: self-check sample, from",
+     "direction": "in",
+     "from": "2001:db8::/32",
+     "from_not": true,
+     "ipprotocol": "inet6",
+     "log": true,
+     "quick": true,
+     "to": "<appcontrol_selfcheck>",
+     "type": "block"
+    },
+    "prio": 1
+   }
+  ]
+ },
+ "kit": 1,
+ "models": [
+  "OPNsense\\AppControl\\AppControl"
+ ],
+ "opnsense": [
+  {
+   "entry": "/usr/local/etc/rc.configure_plugins",
+   "part": null,
+   "section": "files"
+  },
+  {
+   "entry": "/usr/local/etc/rc.d/configd",
+   "part": null,
+   "section": "files"
+  },
+  {
+   "entry": "/usr/local/opnsense/mvc/script/load_phalcon.php",
+   "part": null,
+   "section": "files"
+  },
+  {
+   "entry": "/usr/local/opnsense/mvc/script/run_migrations.php",
+   "part": null,
+   "section": "files"
+  },
+  {
+   "entry": "/usr/local/opnsense/scripts/firmware/register.php",
+   "part": null,
+   "section": "files"
+  },
+  {
+   "entry": "OPNsense\\Base\\ApiControllerBase",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\ApiControllerBase::searchRecordsetBase",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\ApiMutableModelControllerBase",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\ApiMutableModelControllerBase::addBase",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\ApiMutableModelControllerBase::delBase",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\ApiMutableModelControllerBase::getBase",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\ApiMutableModelControllerBase::getModel",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\ApiMutableModelControllerBase::searchBase",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\ApiMutableModelControllerBase::setBase",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\ApiMutableModelControllerBase::toggleBase",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\BaseModel",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\BaseModel::performValidation",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\FieldTypes\\ArrayField",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\FieldTypes\\BooleanField",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\FieldTypes\\DescriptionField",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\FieldTypes\\IntegerField",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\FieldTypes\\InterfaceField",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\FieldTypes\\JsonKeyValueStoreField",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\FieldTypes\\NetworkAliasField",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\FieldTypes\\OptionField",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\IndexController",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\IndexController::getForm",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\IndexController::indexAction",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\Messages\\Message",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Core\\Backend",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Core\\Backend::configdRun",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Core\\Backend::configdpRun",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Core\\Config",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Core\\Config::getInstance",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Core\\Config::object",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Core\\Config::save",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Firewall\\Alias",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Firewall\\Alias::performValidation",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Firewall\\Alias::serializeToConfig",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Firewall\\Plugin",
+   "part": "block",
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Firewall\\Plugin::registerFilterRule",
+   "part": "block",
+   "section": "classes"
+  },
+  {
+   "entry": "configd_run",
+   "part": null,
+   "section": "functions"
+  },
+  {
+   "entry": "cron restart",
+   "part": null,
+   "section": "configd"
+  },
+  {
+   "entry": "filter reload skip_alias",
+   "part": null,
+   "section": "configd"
+  },
+  {
+   "entry": "ids reload",
+   "part": null,
+   "section": "configd"
+  }
+ ],
+ "own": [
+  "/usr/local/etc/cron.d/appcontrol-selfcheck",
+  "/usr/local/etc/inc/plugins.inc.d/appcontrol.inc",
+  "/usr/local/etc/rc.d/appcontrol",
+  "/usr/local/etc/rc.syshook.d/start/50-appcontrol-selfcheck",
+  "/usr/local/etc/rc.syshook.d/update/50-appcontrol-selfcheck",
+  "/usr/local/opnsense/mvc/app/library/OPNsense/System/Status/AppControlSelfCheckStatus.php",
+  "/usr/local/opnsense/scripts/appcontrol/apps.py",
+  "/usr/local/opnsense/scripts/appcontrol/capture.py",
+  "/usr/local/opnsense/scripts/appcontrol/ndpi.py",
+  "/usr/local/opnsense/scripts/appcontrol/safemode.py",
+  "/usr/local/opnsense/scripts/appcontrol/selfcheck.py",
+  "/usr/local/opnsense/scripts/appcontrol/selfcheck_core.py",
+  "/usr/local/opnsense/scripts/appcontrol/selfcheck_data.json",
+  "/usr/local/opnsense/scripts/appcontrol/selfcheck_probe.php",
+  "/usr/local/opnsense/scripts/appcontrol/tables.py",
+  "/usr/local/opnsense/service/conf/actions.d/actions_appcontrol.conf"
+ ],
+ "parts": {
+  "block": "the application blocks"
+ },
+ "plugin": "os-appcontrol",
+ "record": "/var/db/os-appcontrol/selfcheck.json",
+ "services": true,
+ "state_dir": "/var/db/os-appcontrol",
+ "tag": "appcontrol",
+ "title": "Application Control"
+}

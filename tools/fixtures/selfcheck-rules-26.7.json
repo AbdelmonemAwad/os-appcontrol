@@ -1,0 +1,95 @@
+{
+ "rules": [
+  {
+   "conf": {
+    "#priority": 1,
+    "descr": "Application Control: block YouTube",
+    "direction": "in",
+    "ipprotocol": "inet",
+    "label": "703043c76e42ee0cd973f39475579c3f",
+    "log": true,
+    "quick": true,
+    "to": "<appcontrol_youtube>",
+    "type": "block"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nblock in log quick inet from {any} to {<appcontrol_youtube>} label \"703043c76e42ee0cd973f39475579c3f\" # Application Control: block YouTube\n"
+  },
+  {
+   "conf": {
+    "#priority": 1,
+    "descr": "Application Control: block YouTube",
+    "direction": "in",
+    "ipprotocol": "inet6",
+    "label": "cd7fa4583f8d26f3f030d403c27756d0",
+    "log": true,
+    "quick": true,
+    "to": "<appcontrol_youtube>",
+    "type": "block"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nblock in log quick inet6 from {any} to {<appcontrol_youtube>} label \"cd7fa4583f8d26f3f030d403c27756d0\" # Application Control: block YouTube\n"
+  },
+  {
+   "conf": {
+    "#priority": 1,
+    "descr": "Application Control: block Netflix from 192.0.2.0/24, 2001:db8::/32",
+    "direction": "in",
+    "from": "192.0.2.0/24",
+    "from_not": false,
+    "ipprotocol": "inet",
+    "label": "3dc8581608a57c844b8b95ede04524d0",
+    "log": true,
+    "quick": true,
+    "to": "<appcontrol_netflix>",
+    "type": "block"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nblock in log quick inet from {192.0.2.0/24} to {<appcontrol_netflix>} label \"3dc8581608a57c844b8b95ede04524d0\" # Application Control: block Netflix from 192.0.2.0/24, 2001:db8::/32\n"
+  },
+  {
+   "conf": {
+    "#priority": 1,
+    "descr": "Application Control: block Netflix from 192.0.2.0/24, 2001:db8::/32",
+    "direction": "in",
+    "from": "2001:db8::/32",
+    "from_not": false,
+    "ipprotocol": "inet6",
+    "label": "7ce1bc7346f398aeaed03672f4306697",
+    "log": true,
+    "quick": true,
+    "to": "<appcontrol_netflix>",
+    "type": "block"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nblock in log quick inet6 from {2001:db8::/32} to {<appcontrol_netflix>} label \"7ce1bc7346f398aeaed03672f4306697\" # Application Control: block Netflix from 192.0.2.0/24, 2001:db8::/32\n"
+  },
+  {
+   "conf": {
+    "#priority": 1,
+    "descr": "Application Control: self-check sample",
+    "direction": "in",
+    "ipprotocol": "inet",
+    "label": "1952e5e1719201aa70449bf04e0ca5dd",
+    "log": false,
+    "quick": true,
+    "to": "<appcontrol_selfcheck>",
+    "type": "block"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nblock in quick inet from {any} to {<appcontrol_selfcheck>} label \"1952e5e1719201aa70449bf04e0ca5dd\" # Application Control: self-check sample\n"
+  },
+  {
+   "conf": {
+    "#priority": 1,
+    "descr": "Application Control: self-check sample, from",
+    "direction": "in",
+    "from": "2001:db8::/32",
+    "from_not": true,
+    "ipprotocol": "inet6",
+    "label": "1c24e620b1a618b0a8b0a4f6218bdd5f",
+    "log": true,
+    "quick": true,
+    "to": "<appcontrol_selfcheck>",
+    "type": "block"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nblock in log quick inet6 from {!2001:db8::/32} to {<appcontrol_selfcheck>} label \"1c24e620b1a618b0a8b0a4f6218bdd5f\" # Application Control: self-check sample, from\n"
+  }
+ ],
+ "written_by": "opnsense/core 26.7 Firewall classes (Plugin, FilterRule, Rule, Util)"
+}

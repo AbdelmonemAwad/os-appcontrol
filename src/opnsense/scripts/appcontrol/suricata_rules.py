@@ -41,7 +41,8 @@ classifying is on, gives:
   hyphen ends a name after a hyphen. The content is Suricata's fast pattern, pcre the boundary nDPI asks for;
 - one line for its protocol, when the application is a protocol Suricata reads by itself (PROTOCOLS,
   app-layer-protocol) with its parser on in OPNsense's suricata.yaml;
-- drop for Block, which Suricata does in IPS mode and alerts in IDS mode, and alert for Alert;
+- drop for Block, which Suricata does in IPS mode and alerts in IDS mode, and alert for Alert - while the self-check
+  has the blocks switched off (selfcheck.py) too: a line rests on nothing of pf's or of what ndpiReader answers;
 - its source as Suricata writes addresses: the networks the source holds now - an interface's from ifconfig -a,
   an alias's as pf holds its table, an address or a network as written (tables.resolve()) - inverted with ! as
   the rule says, and never the firewall itself: its own addresses are taken out of every source - any is every
@@ -84,6 +85,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ndpi                                                              # noqa: E402
+import status                                                            # noqa: E402
 import tables                                                            # noqa: E402
 
 RULES = '/usr/local/etc/suricata/rules/appcontrol.rules'
@@ -94,8 +96,10 @@ LOCK_WAIT = 300         # seconds a write waits for another - a refresh's ids re
 IFCONFIG = '/sbin/ifconfig'
 CONFIGCTL = '/usr/local/sbin/configctl'
 RELOAD_TIMEOUT = 300    # seconds configctl ids reload is given: installRules.py installs every rule again
+CONFIGCTL_WAIT = 110    # seconds after which no answer of configctl's is its own limit, 120 s, not a failure
 SURICATA = '/usr/local/bin/suricata'
 SURICATA_YAML = '/usr/local/etc/suricata/suricata.yaml'
+SURICATA_PIDFILE = status.SURICATA_PIDFILE
 TEST_TIMEOUT = 180      # seconds Suricata's own test of a file is given (suricata -T)
 TEST_ROUNDS = 2         # tests of one file at most: the lines refused taken out, the rest tested again
 SID_BASE = 3000000000
@@ -599,13 +603,21 @@ def produce(summary, conf, applied, config, catalogue_path=None, path=None, temp
 
 def reload_ids(configctl=None):
     """configctl ids reload - OPNsense's installRules.py, then Suricata told - after a start or a refresh changed the
-    file: 'ok', or why not."""
+    file: 'ok', or why not. configctl exits with status 0 whatever became of the action and prints "OK" or "Error (N)";
+    one still under way after 120 s it stops waiting for, printing nothing: not asked for again. Before 26.7.11 the action
+    could end with pkill's status, an error where no Suricata runs to be told: it reads the rules as it starts then."""
+    began = time.monotonic()
     try:
         done = subprocess.run([configctl or CONFIGCTL, 'ids', 'reload'], capture_output=True, text=True,
                               timeout=RELOAD_TIMEOUT)
     except (OSError, subprocess.SubprocessError) as error:
         return 'configctl ids reload could not be run: %s' % error
-    return 'ok' if done.returncode == 0 else 'configctl ids reload ended with status %d' % done.returncode
+    said = done.stdout.strip()
+    if done.returncode == 0 and (said == 'OK' or (not said and time.monotonic() - began >= CONFIGCTL_WAIT)):
+        return 'ok'
+    if done.returncode == 0 and said == 'Error (1)' and status.running(SURICATA_PIDFILE, 'suricata') is None:
+        return 'ok'
+    return 'configctl ids reload: %s' % (said or done.stderr.strip() or 'no answer, status %d' % done.returncode)
 
 
 def main(argv):
