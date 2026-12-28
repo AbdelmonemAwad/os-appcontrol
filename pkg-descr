@@ -37,6 +37,10 @@ with its gateway, and whether a connection in hardware keeps it.
 Plugin Changelog
 ================
 
+1.0.4
+
+* Blocks outlast an error, and a failed reload is said and asked again
+
 1.0.3
 
 * A self-check at boot, after every update of OPNsense or of the plugin,
