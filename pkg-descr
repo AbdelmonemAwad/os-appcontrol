@@ -39,7 +39,27 @@ Plugin Changelog
 
 1.0.4
 
-* Blocks outlast an error, and a failed reload is said and asked again
+* A blocked application stays blocked through an error of the
+  classifier: its table was emptied when the classifier started again
+* What is chosen stays chosen where nDPI's list cannot be read or lacks
+  a name: the next Apply saved the fields empty, and the blocks ended.
+  The Suricata rules of the Rules tab stay too
+* Apply says why the rules did not load, in red for pf and in amber for
+  the Intrusion Detection. A reload of the Intrusion Detection that
+  failed is asked for again within five minutes, and the Rules tab says
+  "not applied yet" until then
+* A change another page saves while Apply runs is kept: it could be lost
+* A connection of a blocked application is cut in the next run where
+  pf's connections could not be read in this one
+* The removal says what is left of the plugin's rules in pf or in the
+  Intrusion Detection. It said "removed" in every case
+* An install or an update that stops in the middle leaves the version
+  before in place and running: each file is laid down whole, by a
+  rename. The package's removal takes what a later release brought too
+* A configuration OPNsense is just saving is waited for, five seconds at
+  most: it was read as an empty one
+* The self-check looks again where its own record is damaged, and says
+  so where the disk is full
 
 1.0.3
 
