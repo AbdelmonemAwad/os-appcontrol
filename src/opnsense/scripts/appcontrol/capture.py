@@ -20,7 +20,7 @@ two by the end of a window: a window is closed only some seconds after it ends (
 what a connection sends after its first KEEP packets is counted, not kept. ndpiReader then reads a
 window's kept packets from a small file instead of everything the interface carried - it stops
 looking at a connection after its first 8 packets anyway (--cfg=NULL,packets_limit_per_flow,8,
-enough for every flow in phase 0's lab).
+enough for every flow in the first lab).
 
 The server of a connection is the end its SYN went to, or for a connection with no SYN seen, the end
 its first packet went to. A SYN on two ends already followed begins a new connection when the old one

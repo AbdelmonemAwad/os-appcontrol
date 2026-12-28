@@ -11,7 +11,7 @@
 # rewording these lines, or presenting such a work without them, infringes the author's copyright.
 #
 """The owner's rules that send a connection by a gateway and name one of this plugin's tables -
-OPNsense's own policy routing (plan item top-07): what each rule says, whether pf holds it with its
+OPNsense's own policy routing: what each rule says, whether pf holds it with its
 gateway now, the connections it holds, and whether a connection in hardware keeps the rule's gateway.
 
 The plugin writes no rule for it: a rule with a gateway is OPNsense's own (Firewall: Rules, its
@@ -73,6 +73,7 @@ import json
 import re
 import subprocess
 import sys
+import time
 import xml.etree.ElementTree as ET
 
 # The plugin's own: its aliases, and the side of a rule its tables belong on.
@@ -81,6 +82,8 @@ DESCRIPTION = 'Application Control: '
 SIDE = 'destination'       # the tables hold servers: a rule names them as where its connections go
 
 CONFIG = '/conf/config.xml'
+SAVE_WAIT = 5.0         # seconds a save of config.xml under way is waited for, at most
+SAVE_LOOK = 0.1         # and between two looks at it meanwhile
 PFCTL = '/sbin/pfctl'
 SYSCTL = '/sbin/sysctl'
 DRIVERS = (
@@ -393,12 +396,30 @@ def href(rule):
     return '/ui/firewall/migration'
 
 
+def config_root(path=CONFIG):
+    """config.xml's root element. OPNsense saves the file in place: Config::save() empties it, builds the new text
+    and only then writes it, so a read that meets a save finds nothing in it, or a text without its end. It is
+    looked at again until it is whole, SAVE_WAIT seconds at most; one that stays broken is an error, as it is to
+    ET.parse(), and one that is not there is one at once. It is read in one piece: a save between two would
+    spoil what began whole. OPNsense's lock is not waited for: a page's action holds it over a whole file."""
+    give_up = time.monotonic() + SAVE_WAIT
+    while True:
+        try:
+            with open(path, 'rb') as handle:
+                text = handle.read()
+            return ET.fromstring(text)
+        except ET.ParseError:
+            if time.monotonic() >= give_up:
+                raise
+        time.sleep(SAVE_LOOK)
+
+
 def report(config=CONFIG, rules_text=None, sysctl_text=None):
     """What the page shows. rules_text is pfctl -v -s rules' output, None when it could not be read."""
     out = {'rules': [], 'counts': {'rules': 0, 'in_force': 0, 'attention': 0}, 'pf': rules_text is not None,
            'hardware': hardware(sysctl_text)}
     try:
-        root = ET.parse(config).getroot()
+        root = config_root(config)
     except (OSError, ET.ParseError):
         out['error'] = 'config.xml could not be read'
         return out

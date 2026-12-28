@@ -82,7 +82,7 @@ def ids(config=tables.CONFIG, pidfile=SURICATA_PIDFILE):
     too, those of them that are internal - where Suricata sees a device's own address, before NAT - and whether
     Suricata runs."""
     try:
-        general = ET.parse(config).getroot().find('OPNsense/IDS/general')
+        general = tables.config_root(config).find('OPNsense/IDS/general')
     except (OSError, ET.ParseError):
         general = None
 
@@ -132,7 +132,8 @@ def rules(config=tables.CONFIG, status_path=STATUS, suricata_path=SURICATA, cata
     it acts on no device; 'empty' - its source holds no device's address now; 'active'. gone: the rules applied
     and switched on that are deleted since - they act until Apply. cut: the connections cut for it since the
     classifier started; suricata: what suricata_rules.py last wrote for it - its lines, those Suricata refused, or
-    why none - and, for the file, Suricata's own test of it (engine). off: the self-check has the blocks switched
+    why none - and, for the file, Suricata's own test of it (engine) and whether the Intrusion Detection has yet to
+    take it (due). off: the self-check has the blocks switched
     off (selfcheck.py), so that a Block rule has no rule in pf meanwhile, its Suricata lines going on; late: that, or
     switching them on again, is not done yet."""
     conf = tables.settings(config)
@@ -166,7 +167,8 @@ def rules(config=tables.CONFIG, status_path=STATUS, suricata_path=SURICATA, cata
     return {'rules': out, 'gone': gone, 'off': safemode.held('block') and not late, 'late': late,
             'ids': ids(config, ids_pidfile),
             'suricata': {'at': written.get('at'), 'lines': written.get('lines', 0), 'errors': written.get('errors') or [],
-                         'engine': written.get('engine') if isinstance(written.get('engine'), dict) else None}}
+                         'engine': written.get('engine') if isinstance(written.get('engine'), dict) else None,
+                         'due': written.get('reload_due') is True}}
 
 
 def entries(pfctl=tables.PFCTL):
@@ -220,7 +222,7 @@ def hardware(config=tables.CONFIG, hwdrop=HWDROP):
     if not os.path.isfile(hwdrop):
         return None
     try:
-        text = ET.parse(config).getroot().findtext('OPNsense/XGS/general/cut_in_hardware')
+        text = tables.config_root(config).findtext('OPNsense/XGS/general/cut_in_hardware')
     except (OSError, ET.ParseError):
         text = None
     try:

@@ -40,7 +40,9 @@
     "OPNsense\\Base\\FieldTypes\\DescriptionField": [],
     "OPNsense\\Base\\FieldTypes\\IntegerField": [],
     "OPNsense\\Base\\FieldTypes\\InterfaceField": [],
-    "OPNsense\\Base\\FieldTypes\\JsonKeyValueStoreField": [],
+    "OPNsense\\Base\\FieldTypes\\JsonKeyValueStoreField": [
+      "actionPostLoadingEvent"
+    ],
     "OPNsense\\Base\\FieldTypes\\NetworkAliasField": [],
     "OPNsense\\Base\\FieldTypes\\OptionField": [],
     "OPNsense\\Base\\IndexController": [
@@ -53,7 +55,9 @@
       "configdpRun"
     ],
     "OPNsense\\Core\\Config": [
+      "__toString",
       "getInstance",
+      "lock",
       "object",
       "save"
     ],
@@ -97,6 +101,11 @@
     "OPNsense/IDS/general",
     "ifgroups/ifgroupentry"
   ],
+  "texts": {
+    "/usr/local/etc/inc/filter.inc": [
+      "unlink('/tmp/rules.debug.error');"
+    ]
+  },
   "unchecked": {
     "/usr/local/bin/ndpiReader": "nDPI's, the ndpi package's",
     "/usr/local/opnsense/mvc/app/models/OPNsense/XGS/Menu/Menu.xml": "os-xgs-npu's",

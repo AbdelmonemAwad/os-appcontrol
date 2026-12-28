@@ -157,6 +157,11 @@
    "section": "classes"
   },
   {
+   "entry": "OPNsense\\Base\\FieldTypes\\JsonKeyValueStoreField::actionPostLoadingEvent",
+   "part": null,
+   "section": "classes"
+  },
+  {
    "entry": "OPNsense\\Base\\FieldTypes\\NetworkAliasField",
    "part": null,
    "section": "classes"
@@ -207,7 +212,17 @@
    "section": "classes"
   },
   {
+   "entry": "OPNsense\\Core\\Config::__toString",
+   "part": null,
+   "section": "classes"
+  },
+  {
    "entry": "OPNsense\\Core\\Config::getInstance",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Core\\Config::lock",
    "part": null,
    "section": "classes"
   },
@@ -265,6 +280,13 @@
    "entry": "ids reload",
    "part": null,
    "section": "configd"
+  },
+  {
+   "entry": "/usr/local/etc/inc/filter.inc: unlink('/tmp/rules.debug.error');",
+   "part": null,
+   "path": "/usr/local/etc/inc/filter.inc",
+   "section": "texts",
+   "text": "unlink('/tmp/rules.debug.error');"
   }
  ],
  "own": [

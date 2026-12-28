@@ -21,21 +21,20 @@ The CSV holds one row a connection nDPI named, "|" between the columns, the firs
 (#flow_id|protocol|first_seen|...|ndpi_proto|...|server_name_sni|...); a connection nDPI could not
 name is left out. That is from nDPI's source (de5c784, the package's commit), not measured: without -v,
 printFlowsStats() writes the flows node_print_known_proto_walker() walks, those with a protocol, and a
-file is read to its end with no flow purged as idle (live captures alone are). Phase 0's lab had no
+file is read to its end with no flow purged as idle (live captures alone are). The first lab had no
 connection nDPI could not name. -d is ndpiReader's "Disable protocol guess (by ip and by port) and use
 only DPI" (its own help on that package), so a connection named in the first run and not in the second
-was named by a guess, by its port or its address - shown as a guess and never put in a table (the
-plan's settled point 4).
+was named by a guess, by its port or its address - shown as a guess and never put in a table.
 
 The catalogue of the installed nDPI is read from two more of its options: -a 1, "List known
 categories", and -H, its help with the table of the protocols it knows - name, breed, category and
 ports a line. Their format here is the source's (nDPI de5c784, the package's own commit:
-ndpi_generate_options() and ndpi_dump_protocols()); it was not read on a box in phase 0, and
+ndpi_generate_options() and ndpi_dump_protocols()); it was not read on a box before this was written, and
 categories.json, the same nDPI's categories, stands in when -a 1 gives nothing.
 
 And the names it knows applications by, for the Suricata rules of the Rules tab: --protos-dump 1, "Dump
 host-based protocolId", a header line and then one name and its protocol's id a line, a tab between
-(ndpiReader's hash_walker(), "%s\t%llu"; read on the second XGS 3300 in phase 0's L1 - 1,647 names on
+(ndpiReader's hash_walker(), "%s\t%llu"; read on the second XGS 3300 in the first lab - 1,647 names on
 ndpi-6.0.d20260909,1). How nDPI matches them is its ac_domain_match_handler()'s (nDPI de5c784,
 ndpi_main.c), which suricata_rules.py follows.
 """

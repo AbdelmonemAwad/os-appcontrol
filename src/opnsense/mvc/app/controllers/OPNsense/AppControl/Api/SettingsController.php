@@ -28,7 +28,8 @@ class SettingsController extends ApiMutableModelControllerBase
     /**
      * The Rules tab's grid: each rule as the model has it - its action and its source as stored too, for the page
      * to name them - and what it does now: its state, the connections cut for it, its Suricata lines or why it
-     * has none, and whether the self-check has the blocks switched off (status.py rules).
+     * has none, whether the Intrusion Detection has yet to take them, and whether the self-check has the blocks
+     * switched off (status.py rules).
      */
     public function searchRuleAction()
     {
@@ -40,6 +41,7 @@ class SettingsController extends ApiMutableModelControllerBase
         $now = json_decode((string)(new Backend())->configdRun('appcontrol rules'), true);
         $said = is_array($now) && is_array($now['rules'] ?? null) ? $now['rules'] : [];
         $off = is_array($now) && !empty($now['off']);
+        $due = is_array($now) && !empty($now['suricata']['due']);
         foreach ($result['rows'] ?? [] as $i => $row) {
             $uuid = (string)($row['uuid'] ?? '');
             $found = is_array($said[$uuid] ?? null) ? $said[$uuid] : [];
@@ -50,6 +52,7 @@ class SettingsController extends ApiMutableModelControllerBase
             $result['rows'][$i]['blocks_off'] = $off;
             $result['rows'][$i]['cut'] = (int)($found['cut'] ?? 0);
             $result['rows'][$i]['suricata_lines'] = (int)($suricata['lines'] ?? 0);
+            $result['rows'][$i]['suricata_due'] = $due;
             $result['rows'][$i]['suricata_reason'] = (string)($suricata['reason'] ?? '');
             $result['rows'][$i]['suricata_refused'] = (int)($suricata['refused'] ?? 0);
             $result['rows'][$i]['suricata_refused_by'] = (string)($suricata['refused_by'] ?? '');

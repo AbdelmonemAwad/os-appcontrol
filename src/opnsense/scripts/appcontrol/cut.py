@@ -32,15 +32,15 @@ the name it carried - the server name of TLS or QUIC, HTTP's Host - and:
   (alone). A device writes the name it sends, and can write any name to any address; the resolver's
   answer is what the network itself says of the name. A name not answered within RESOLVE_DEADLINE, an
   address written as a name, and no name at all vouch for nothing. A server nothing vouches for stays
-  out of the table, and that connection alone is cut: the plan's "the block restricted to cutting the
-  connection where it is needed" (settled point 5);
+  out of the table, and that connection alone is cut: the block goes no further than the
+  connection it is needed for;
 - every pf state of it is killed by its id - the state on the internal interface and the one out of
   the WAN, whose original ends pf writes in parentheses after NAT - as os-xgs-npu's ja4_cut.py and
   os-blocklists' ja4_cut.py cut a connection: both ends in one state, its protocol, not over, and made
   within SLACK seconds of the connection's first packet, both on the monotonic clock pf counts a state's
   age on - a later connection on the same two ends is not this one, nor is an earlier one a device sent
   a packet on to look like it, and a clock that steps changes neither. Not by address: another
-  application on the same server is not cut (settled point 5, option a).
+  application on the same server is not cut.
 
 A connection no longer blocked for its device when the run begins is left, and counted: what is blocked, for
 whom, is the classifier's - tables.policy() as the last Apply put it in force, which classify.py writes for
@@ -56,7 +56,7 @@ before classify.py's own limit: the connections not reached are given back in th
 classify.py queues them again. The states are looked up by their ends (to_cut()), so a run of 5,000
 connections against 100,000 states is one pass over each.
 
-Cut in hardware too (the plan's settled point 6): where os-xgs-npu is installed, its hwdrop.drop_ends()
+Cut in hardware too: where os-xgs-npu is installed, its hwdrop.drop_ends()
 is called before the first state is killed, once a run with the ends of every state being cut, each
 state's apart and with its protocol. With XGS: Settings "Cut in hardware" on the coprocessor drops those
 connections at once, both ways; off, it does nothing, and each driver takes a connection out of hardware
@@ -564,9 +564,10 @@ def cut(conns, now=None, ask=None, config=None, policy=None):
     connections asked for, cut (a state of theirs killed), states killed, dropped in hardware (a count,
     UNKNOWN or None) and the hardware (hardware()), servers put in their tables (tabled), connections whose
     server was not (alone), connections left as nothing blocks them for their device any more (unblocked),
-    those the budget did not reach (left, as they were given), per application and per rule, errors. now is
-    the monotonic clock's as pf's states are listed, and ask looks a name up (lookup()) - the tests give their
-    own; policy is the classifier's file of what is blocked for whom (load_policy())."""
+    those the budget did not reach and, where pf's states could not be read, all of them (left, as they were
+    given), per application and per rule, errors. now is the monotonic clock's as pf's states are listed, and
+    ask looks a name up (lookup()) - the tests give their own; policy is the classifier's file of what is
+    blocked for whom (load_policy())."""
     started = time.monotonic()
     config = config or CONFIG
     summary = {'connections': len(conns), 'cut': 0, 'states': 0, 'dropped': None, 'hardware': None, 'tabled': 0,
@@ -623,6 +624,7 @@ def cut(conns, now=None, ask=None, config=None, policy=None):
         text = done.stdout
     except (OSError, subprocess.SubprocessError) as error:
         summary['errors'].append('pf\'s states could not be read, nothing cut: %s' % error)
+        summary['left'] = [item for item, _ in read]
         return summary
     listed = time.monotonic() if now is None else now
     all_states = states(text)

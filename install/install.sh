@@ -45,12 +45,9 @@ if ! pkg info -e ndpi > /dev/null 2>&1; then
     fi
 fi
 
-# plugin files: src/ maps to /usr/local
-# The public keys a release must be signed with for self-update.py to install it (its SIGNED
-# RELEASES) are the set this tree holds and no other: the installed ones go first, so a key the tree
-# dropped goes with this install.
-rm -rf /usr/local/opnsense/scripts/appcontrol/release-keys
-cp -R "${HERE}/src/" /usr/local/
+# plugin files: src/ maps to /usr/local. copy-files.sh lays each of them down whole or not at all, and
+# leaves the release keys this tree holds and no other.
+sh "${HERE}/install/copy-files.sh" "${HERE}/src" /usr/local/ os-appcontrol
 chmod 644 /usr/local/opnsense/scripts/appcontrol/release-keys/*.pub
 chmod 755 /usr/local/opnsense/scripts/appcontrol/*.py /usr/local/opnsense/scripts/appcontrol/aliases.php \
     /usr/local/opnsense/scripts/appcontrol/place-menu.sh /usr/local/etc/rc.d/appcontrol
@@ -67,7 +64,9 @@ WHERE=$(/usr/local/opnsense/scripts/appcontrol/place-menu.sh)
 install -d -o root -g wheel -m 0750 /var/db/os-appcontrol
 
 # reload configd actions, menu and ACL caches
-service configd restart > /dev/null
+# configd is asked again where another plugin's install was starting it at that moment, which its rc
+# script answers with an error
+service configd restart > /dev/null || { sleep 2; service configd restart > /dev/null; }
 # PHP keeps them in its own temporary directory on 26.7 (/var/lib/php/tmp); /tmp is where they were
 rm -f /var/lib/php/tmp/opnsense_menu_cache.xml /var/lib/php/tmp/opnsense_acl_cache.json \
     /tmp/opnsense_menu_cache.xml /tmp/opnsense_acl_cache.json
@@ -75,12 +74,17 @@ rm -f /var/lib/php/tmp/opnsense_menu_cache.xml /var/lib/php/tmp/opnsense_acl_cac
 # What the page's Apply does: the aliases made to say what the settings say, the filter reloaded so
 # pf holds their tables, cron so their Expire runs, the Suricata rules of the Rules tab written - the
 # Intrusion Detection's rules installed again and Suricata told when they changed - then the classifier
-# started, or stopped when classifying was turned off before.
-configctl appcontrol apply > /dev/null 2>&1 || true
-configctl filter reload skip_alias > /dev/null 2>&1 || true
+# started, or stopped when classifying was turned off before. -w: configd, restarted above, may need longer
+# than its rc script waits for the socket. What came of a call is in what configctl prints, not in its exit
+# status. Suricata's rules it has yet to take, the classifier asks for again.
+configctl -w 60 appcontrol apply > /dev/null 2>&1 || true
+case $(configctl filter reload skip_alias 2> /dev/null) in
+OK*) ;;
+*) echo "The filter reload did not finish: pf may hold the rules of before; Apply in Application Control reloads it again." ;;
+esac
 configctl cron restart > /dev/null 2>&1 || true
-if configctl appcontrol suricata 2> /dev/null | grep -q '"changed": true'; then
-    configctl ids reload > /dev/null 2>&1 || true
+if configctl appcontrol suricata 2> /dev/null | grep -qE '"(changed|reload_due)": true'; then
+    configctl appcontrol idsreload > /dev/null 2>&1 || true
 fi
 if python3 /usr/local/opnsense/scripts/appcontrol/tables.py wanted 2> /dev/null | grep -q '"classify": true'; then
     configctl appcontrol restart > /dev/null 2>&1 || true
@@ -98,6 +102,11 @@ fi
 chmod 755 /usr/local/opnsense/scripts/appcontrol/selfcheck.py /usr/local/opnsense/scripts/appcontrol/selfcheck_probe.php \
     /usr/local/etc/rc.syshook.d/start/50-appcontrol-selfcheck \
     /usr/local/etc/rc.syshook.d/update/50-appcontrol-selfcheck
+# pkg keeps a file it finds in the place of one of its own as <name>.pkgsave, and cron and OPNsense's hooks run
+# whatever lies in their folders: such a copy of a file of the plugin's is taken away.
+rm -f /usr/local/etc/cron.d/appcontrol-selfcheck.pkgsave \
+    /usr/local/etc/rc.syshook.d/start/50-appcontrol-selfcheck.pkgsave \
+    /usr/local/etc/rc.syshook.d/update/50-appcontrol-selfcheck.pkgsave
 /usr/sbin/daemon -f /usr/local/opnsense/scripts/appcontrol/selfcheck.py --after install --wait > /dev/null 2>&1 || true
 # selfcheck: end
 

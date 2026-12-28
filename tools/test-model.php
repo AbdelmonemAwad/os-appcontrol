@@ -19,7 +19,9 @@
  * inverted, taken; any with others, an inverted source of more than one item or of any, the firewall itself,
  * an address of one of its interfaces - by its name, or written by hand as config.xml gives it one, a virtual
  * IP's among them - and a table of this plugin's, refused - each on the field it is about, the rule's own
- * reference; only the rules changed, unless the whole model is validated.
+ * reference; only the rules changed, unless the whole model is validated. And the fields that offer nDPI's
+ * applications (FieldTypes/ApplicationField.php, on a stand-in for OPNsense's JsonKeyValueStoreField): one
+ * saved stays an option where nDPI's list could not be read or does not hold it.
  *
  *   php tools/test-model.php
  */
@@ -60,6 +62,33 @@ namespace OPNsense\Base {
     }
 }
 
+namespace OPNsense\Base\FieldTypes {
+    /* OPNsense's JsonKeyValueStoreField, as far as ApplicationField uses it: the options of configd's answer, none
+       where there was no answer or an empty one */
+    class JsonKeyValueStoreField
+    {
+        public static $answer = '';
+        protected $internalOptionList = [];
+        protected $internalValue = '';
+
+        protected function actionPostLoadingEvent()
+        {
+            $data = json_decode(self::$answer, true);
+            if ($data != null) {
+                $this->internalOptionList = $data;
+            }
+        }
+
+        public function loaded($value, $answer)
+        {
+            self::$answer = $answer;
+            $this->internalValue = $value;
+            $this->actionPostLoadingEvent();
+            return $this->internalOptionList;
+        }
+    }
+}
+
 namespace OPNsense\Core {
     class Config
     {
@@ -93,8 +122,10 @@ namespace {
 
     require dirname(__DIR__) . '/src/opnsense/mvc/app/library/OPNsense/AppControl/Rules.php';
     require dirname(__DIR__) . '/src/opnsense/mvc/app/models/OPNsense/AppControl/AppControl.php';
+    require dirname(__DIR__) . '/src/opnsense/mvc/app/models/OPNsense/AppControl/FieldTypes/ApplicationField.php';
 
     use OPNsense\AppControl\AppControl;
+    use OPNsense\AppControl\FieldTypes\ApplicationField;
     use OPNsense\AppControl\Rules;
 
     $failed = 0;
@@ -213,6 +244,23 @@ namespace {
         'the model: each refusal on its rule\'s own field - a virtual IP of config.xml\'s written by hand among them; a rule ' .
         'unchanged not looked at');
     check(count($model->performValidation(true)->all) === 4, 'the whole model validated: the unchanged rule looked at too');
+
+    /* the applications offered: nDPI's list, and what is saved whatever became of that list */
+    $offered = fn($saved, $answer) => (new ApplicationField())->loaded($saved, $answer);
+    $known = ['DNS' => 'DNS', 'YouTube' => 'YouTube (video)'];
+    $list = json_encode($known);
+    check($offered('YouTube', $list) === $known && $offered('', $list) === $known && $offered('', '') === [],
+        'the applications offered: those of nDPI\'s list, as it has them, nothing beside them');
+    $kept = ['Facebook' => 'Facebook', 'YouTube' => 'YouTube'];
+    check($offered('Facebook,YouTube', '') === $kept && $offered('Facebook,YouTube', '{}') === $kept,
+        'nDPI\'s list not there, configd giving no answer or an empty one: what is saved offered still, so the ' .
+        'page\'s next Apply does not take it away');
+    check($offered('Facebook,YouTube', $list) === $known + ['Facebook' => 'Facebook'],
+        'an application saved that a later nDPI names otherwise: offered still, beside that nDPI\'s own');
+    $model = file_get_contents(dirname(__DIR__) . '/src/opnsense/mvc/app/models/OPNsense/AppControl/AppControl.xml');
+    preg_match_all('/<(\w+) type="' . preg_quote(ApplicationField::class) . '">/', $model, $fields);
+    check($fields[1] === ['apps', 'blocked', 'app'] && strpos($model, '"JsonKeyValueStoreField"') === false,
+        'Application tables, Blocked applications and a rule\'s application: each such a field, none read otherwise');
 
     echo $failed ? "$failed of $checks checks failed\n" : "$checks checks passed\n";
     exit($failed ? 1 : 0);

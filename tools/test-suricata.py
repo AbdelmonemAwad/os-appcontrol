@@ -34,7 +34,9 @@ sid its own; the file written in one step, not again when nothing changed, remov
 rule gives a line; config.xml or the template not to be read leaving the file as it was; a line past the limit
 taking its rule out, said; while the self-check has the blocks switched off, no line of a Block rule, the other
 lines as they were, and after it the file as before; the command line's answers - configctl's "OK" and its "Error (1)",
-which end with status 0 alike, told apart - and never a fault raised.
+which end with status 0 alike, told apart - and never a fault raised; and the reload of the Intrusion Detection, due
+from the file's change until one was done - asked for by Apply, or by the next look where nobody asked or it failed -
+one at a time, and once more where the file was written again while it ran.
 """
 import hashlib
 import json
@@ -43,6 +45,8 @@ import re
 import stat
 import sys
 import tempfile
+import threading
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -426,6 +430,7 @@ with tempfile.TemporaryDirectory() as tmp:
     catalogue = os.path.join(tmp, 'ndpi.json')
     rules_file = os.path.join(tmp, 'suricata', 'rules', 'appcontrol.rules')
     sr.LOCK = os.path.join(tmp, 'suricata.lock')
+    sr.RELOAD_LOCK = os.path.join(tmp, 'suricata-reload.lock')
     state = os.path.join(tmp, 'suricata.json')
     ifconfig = os.path.join(tmp, 'ifconfig')
     with open(os.path.join(tmp, 'ifconfig.txt'), 'w') as handle:
@@ -536,6 +541,44 @@ with tempfile.TemporaryDirectory() as tmp:
     with open(catalogue, 'w') as handle:
         json.dump(CATALOGUE, handle)
     refresh()
+    # nDPI's list not there, or without a name: it says nothing of an application, so no block ends by it
+    text = open(rules_file).read()
+    os.remove(catalogue)
+    summary = refresh()
+    check('nDPI\'s list not there: a refresh leaves the lines as they were, by the names kept', (
+        summary['status'], summary['changed'], open(rules_file).read() == text, summary['rules'][U[1]]['names'],
+        sorted(json.load(open(state)).get('names') or [])), ('ok', False, True, 9, ['SSH', 'YouTube']))
+    with open(catalogue, 'w') as handle:
+        json.dump({'installed': True, 'errors': ['no name'], 'protocols': {}, 'hosts': {}}, handle)
+    summary = write()
+    check('ndpiReader gave no name: an Apply leaves the lines as they were', (
+        summary['status'], summary['changed'], open(rules_file).read() == text, summary['rules'][U[1]]['reason']),
+        ('ok', False, True, None))
+    PF.run.held['Kids'] = ['192.0.2.52']
+    summary = refresh()
+    check('... and they follow their source all the same', (summary['changed'], '[192.0.2.52]' in open(rules_file).read(),
+                                                              summary['rules'][U[1]]['names']), (True, True, 9))
+    PF.run.held['Kids'] = ['192.0.2.51']
+    summary = write(rules_xml=rule_xml(U[3], 'SSH', 'lan', action='alert'))
+    check('... and a rule taken out goes with its lines', (summary['changed'], 'YouTube' in open(rules_file).read(),
+                                                           summary['lines']), (True, False, 1))
+    summary = write(rules_xml=kids.replace('<enabled>1', '<enabled>0'))
+    check('every rule switched off: no file, the names kept for when one is on again', (
+        os.path.exists(rules_file), json.load(open(state)).get('names')), (False, {'SSH': []}))
+    with open(catalogue, 'w') as handle:
+        json.dump(CATALOGUE, handle)
+    summary = write(rules_xml=kids)
+    check('the list back: the lines as before', (summary['changed'], open(rules_file).read() == text), (True, True))
+    os.remove(catalogue)
+    os.remove(state)
+    summary = write()
+    check('neither the list nor names kept: failed, said, the file left as it was', (
+        summary['status'], summary['changed'], open(rules_file).read() == text, summary['errors']),
+        ('failed', False, True, ['the installed nDPI\'s names could not be read and none are kept: the Suricata rules '
+                                 'left as they were']))
+    with open(catalogue, 'w') as handle:
+        json.dump(CATALOGUE, handle)
+    write()
     with open(config, 'w') as handle:
         handle.write(CONFIG % ('1', rule_xml(U[1], 'YouTube', 'opt2') + rule_xml(U[3], 'SSH', 'lan', action='alert',
                                                                                  enabled='0')))
@@ -726,7 +769,100 @@ with tempfile.TemporaryDirectory() as tmp:
         check('and the one after: nothing to reload', ('reload' in answer, os.path.exists(reloads)), (False, False))
         status, answer = main('nothing')
         check('a verb it does not know: said, exit 0', (status, answer['errors']),
-              (0, ['usage: suricata_rules.py write|start|refresh|remove']))
+              (0, ['usage: suricata_rules.py write|start|refresh|reload|remove']))
+
+        # a reload is due from the change of the file until one was done, whoever was to ask for it
+        def kept():
+            with open(state) as handle:
+                return json.load(handle).get('reload_due')
+
+        def reloaded():
+            asked = open(reloads).read().splitlines() if os.path.exists(reloads) else []
+            if asked:
+                os.remove(reloads)
+            return asked
+
+        def configctl(body):
+            program(os.path.join(tmp, 'configctl'), '#!/bin/sh\necho "$*" >> %s\n%s\n' % (reloads, body))
+
+        one = rule_xml(U[2], 'SSH', 'any', action='alert')
+        write(rules_xml=one)
+        status, answer = main('refresh')
+        check('a write whose reload nobody asked for, Apply cut off between the two: the next refresh asks for it, though '
+              'nothing has changed since', (answer['changed'], answer.get('reload'), reloaded(), kept()),
+              (False, 'ok', ['ids reload'], False))
+        write(rules_xml=two)
+        configctl('echo "Error (2)"')
+        status, answer = main('reload')
+        check('suricata_rules.py reload, as Apply asks for it after a write that changed the file, failing: said, exit 0, still due',
+              (status, answer, reloaded(), kept()),
+              (0, {'status': 'ok', 'errors': ['configctl ids reload: Error (2)'], 'reload_due': True,
+                   'reload': 'configctl ids reload: Error (2)'}, ['ids reload'], True))
+        status, answer = main('write')
+        check('the next write, nothing changed: says that a reload is still due, so Apply asks for it again',
+              (answer['changed'], answer.get('reload_due'), kept()), (False, True, True))
+        configctl('echo OK')
+        status, answer = main('reload')
+        check('and done now: no longer due', (answer, reloaded(), kept()),
+              ({'status': 'ok', 'errors': [], 'reload_due': False, 'reload': 'ok'}, ['ids reload'], False))
+        status, answer = main('write')
+        check('the write after it: nothing due', (answer['changed'], 'reload_due' in answer), (False, False))
+        write(rules_xml=one)
+        configctl('echo "# written again" >> %s; echo OK' % rules_file)
+        status, answer = main('reload')
+        check('the file written again while the reload ran: still due, as what was installed may be the file before',
+              (answer['reload'], answer['reload_due'], reloaded(), kept()), ('ok', True, ['ids reload'], True))
+        configctl('echo OK')
+        main('reload')
+        taken, again = main('remove')[1], main('remove')[1]
+        check('the file taken away is a change too: its reload due, and still due as nothing is left to take away',
+              ([(a['changed'], a.get('reload_due')) for a in (taken, again)], kept()), ([(True, True), (False, True)], True))
+        main('refresh')
+        reloaded()
+
+        # one at a time: two installRules.py at once would write the same files
+        def beside(changed, seconds=0.5, meanwhile=None):
+            """A reload begun while another holds the lock: what was asked for while it waited, and after."""
+            reloaded()
+            holder, summary = sr.locked(sr.RELOAD_LOCK), {'errors': []}
+            thread = threading.Thread(target=sr.reload_rules, args=(summary, changed))
+            thread.start()
+            time.sleep(seconds)
+            waited = reloaded()
+            if meanwhile is not None:
+                meanwhile()
+            holder.close()
+            thread.join(20)
+            return waited, reloaded(), summary
+
+        def due(value):
+            with open(state) as handle:
+                now = json.load(handle)
+            with open(state, 'w') as handle:
+                json.dump(dict(now, reload_due=value), handle)
+
+        waited, after, summary = beside(True)
+        check('a reload while another runs: waits for it, then its own', (waited, after, summary.get('reload'), kept()),
+              ([], ['ids reload'], 'ok', False))
+        due(True)
+        waited, after, summary = beside(False, meanwhile=lambda: due(False))
+        check('one still due that the other did meanwhile: not done twice', (waited, after, summary),
+              ([], [], {'errors': [], 'reload_due': False}))
+        due(True)
+        waited, after, summary = beside(False)
+        check('one still due after the other, which failed: done', (waited, after, summary.get('reload'), kept()),
+              ([], ['ids reload'], 'ok', False))
+        kept_timeout, sr.RELOAD_TIMEOUT = sr.RELOAD_TIMEOUT, 1
+        waited, after, summary = beside(True, 3)
+        sr.RELOAD_TIMEOUT = kept_timeout
+        check('another that holds the lock past the time a reload is given: not waited for longer', (waited, after), (['ids reload'], []))
+        kept_lock, sr.RELOAD_LOCK, summary = sr.RELOAD_LOCK, os.path.join(config, 'not a folder', 'lock'), {'errors': []}
+        sr.reload_rules(summary, True)
+        sr.RELOAD_LOCK = kept_lock
+        check('its lock\'s file not to be had: reloaded all the same', (summary.get('reload'), reloaded()), ('ok', ['ids reload']))
+        due(False)
+        check('suricata_rules.py reload with none kept as due - the disk had no room for it: reloaded all the same, as Apply '
+              'knows the file changed', (main('reload')[1].get('reload'), reloaded()), ('ok', ['ids reload']))
         real_write = sr.write
 
         def broken(*args, **kwargs):

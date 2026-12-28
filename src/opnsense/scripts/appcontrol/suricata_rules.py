@@ -10,9 +10,9 @@
 # BSD-2-Clause licence text, as the licence's first condition requires. Removing, shortening or
 # rewording these lines, or presenting such a work without them, infringes the author's copyright.
 #
-"""Application Control's Suricata rules (the plan's top-01): each rule of the Rules tab as local rules of
+"""Application Control's Suricata rules: each rule of the Rules tab as local rules of
 OPNsense's own Intrusion Detection, in /usr/local/etc/suricata/rules/appcontrol.rules - the directory whose
-*.rules files OPNsense's installRules.py installs, as it installs its own user rules (phase 0's Q4; its L8 on
+*.rules files OPNsense's installRules.py installs, as it installs its own user rules (tried on
 the second XGS 3300: a file there and configctl ids reload - installed, alerting, gone once removed).
 
     suricata_rules.py write     the file written as the settings say - the page's Apply, the installation
@@ -22,10 +22,13 @@ the second XGS 3300: a file there and configctl ids reload - installed, alerting
                                 the installed nDPI's names - then configctl ids reload when the file changed: the
                                 classifier, every few minutes, so the lines follow an alias, a prefix, an interface
                                 as pf and the cut do; a rule saved since and not applied does not come in by it
+    suricata_rules.py reload    configctl ids reload, after a write that changed the file, and what came of it
     suricata_rules.py remove    the file removed
 
-Each prints JSON - changed: whether the file changed, so the caller of write runs configctl ids reload
-(installRules.py, then Suricata's own reload) - and exits 0. One at a time (LOCK): a write waits for a refresh.
+Each prints JSON - changed: whether the file changed, so the caller of write asks for reload (installRules.py, then
+Suricata's own reload) - and exits 0. One at a time (LOCK): a write waits for a refresh. From a change of the file
+until the Intrusion Detection has taken it a reload is due (reload_due, in the answer and in what is kept): one that
+failed, or that nobody asked for, is asked for by the next start or refresh, though nothing has changed since.
 
 The lines are the plugin's template, templates/OPNsense/AppControl/appcontrol.rules, rendered here with
 Jinja2, not by configd: what they match is no setting's. Each rule of the Rules tab switched on, while
@@ -68,7 +71,8 @@ for each line (threshold), however many connections: a drop still drops each pac
 The file is written only when what it says changes, in one step (a file of its own beside it, renamed into place),
 and removed when no rule gives a line. What was written is kept in /var/db/os-appcontrol/suricata.json for the
 page, with the rules it was written from - those the last write or start applied, which refresh resolves again,
-and by which the page tells a rule changed since. Never fails its caller.
+and by which the page tells a rule changed since - and with the names nDPI knew their applications by, which stand
+in where its list is not there or holds none (names_of()). Never fails its caller.
 """
 
 import fcntl
@@ -93,6 +97,7 @@ TEMPLATE = '/usr/local/opnsense/service/templates/OPNsense/AppControl/appcontrol
 STATE = '/var/db/os-appcontrol/suricata.json'
 LOCK = '/var/db/os-appcontrol/suricata.lock'
 LOCK_WAIT = 300         # seconds a write waits for another - a refresh's ids reload among it
+RELOAD_LOCK = '/var/db/os-appcontrol/suricata-reload.lock'      # one of its reloads of the Intrusion Detection at a time
 IFCONFIG = '/sbin/ifconfig'
 CONFIGCTL = '/usr/local/sbin/configctl'
 RELOAD_TIMEOUT = 300    # seconds configctl ids reload is given: installRules.py installs every rule again
@@ -473,6 +478,18 @@ def applied_rules(applied):
     return applied['rules']
 
 
+def names_of(rules, catalogue, kept):
+    """{application: the names the installed nDPI knows it by}, for the applications of the rules. Where its list
+    holds no name at all - it is not there, or ndpiReader gave none - those the last write had, kept with it: such a
+    list says nothing of an application, and its block would end by it. None where none are kept either."""
+    hosts = catalogue.get('hosts')
+    if not isinstance(hosts, dict) or not hosts:
+        if not isinstance(kept, dict) or not kept:
+            return None
+        hosts = kept
+    return {app: hosts.get(app) or [] for app in sorted({rule['app'] for rule in rules})}
+
+
 def failed(summary, why):
     summary.update({'status': 'failed', 'errors': [why]})
     return summary
@@ -522,6 +539,8 @@ def produce(summary, conf, applied, config, catalogue_path=None, path=None, temp
     """The file made to say what the rules of conf give now, under the lock; what was applied kept with the summary."""
     path, template = path or RULES, template or TEMPLATE
     summary['applied'] = applied
+    previous = load(state)
+    summary['names'] = previous.get('names')
     rules = []
     if conf['classify'] and any(rule['enabled'] for rule in conf['rules']):
         catalogue = tables.load_catalogue(catalogue_path or tables.CATALOGUE)
@@ -534,15 +553,19 @@ def produce(summary, conf, applied, config, catalogue_path=None, path=None, temp
             # with no address of its own known, no line could leave the firewall out of its source and destination
             return failed(summary, 'the firewall\'s own addresses could not be read (%s -a): the Suricata rules left as '
                                    'they were' % (ifconfig or IFCONFIG))
-        rules, summary['rules'] = build(conf, catalogue, devices, tables.device_networks(listed), pf or tables.Pf(),
-                                        own)
+        names = names_of(conf['rules'], catalogue, previous.get('names'))
+        if names is None and current(path) is not None:
+            return failed(summary, 'the installed nDPI\'s names could not be read and none are kept: the Suricata rules '
+                                   'left as they were')
+        summary['names'] = names
+        rules, summary['rules'] = build(conf, {'hosts': names or {}}, devices, tables.device_networks(listed),
+                                        pf or tables.Pf(), own)
     else:
         summary['rules'] = {key(rule): {'number': rule['number'], 'lines': 0, 'reason': 'disabled'}
                             for rule in conf['rules']}
     text, rounds, before = None, 0, current(path)
     # Suricata's verdict on the file as it is, kept from the write that tested it while nothing new is to be tested;
-    # and a reload a start or a refresh could not have done, kept until one does it (main())
-    previous = load(state)
+    # and a reload still due, kept until one is done (reload_rules())
     kept = previous.get('engine')
     summary['engine'] = kept if isinstance(kept, dict) and before is not None else {'state': 'unchecked', 'refused': 0,
                                                                                      'message': None}
@@ -597,13 +620,15 @@ def produce(summary, conf, applied, config, catalogue_path=None, path=None, temp
             summary['changed'] = True
         except OSError as error:
             return failed(summary, '%s could not be written: %s' % (path, error))
+    if summary['changed']:
+        summary['reload_due'] = True
     keep(summary, state)
     return summary
 
 
 def reload_ids(configctl=None):
-    """configctl ids reload - OPNsense's installRules.py, then Suricata told - after a start or a refresh changed the
-    file: 'ok', or why not. configctl exits with status 0 whatever became of the action and prints "OK" or "Error (N)";
+    """configctl ids reload - OPNsense's installRules.py, then Suricata told - after the file changed: 'ok', or why
+    not. configctl exits with status 0 whatever became of the action and prints "OK" or "Error (N)";
     one still under way after 120 s it stops waiting for, printing nothing: not asked for again. Before 26.7.11 the action
     could end with pkill's status, an error where no Suricata runs to be told: it reads the rules as it starts then."""
     began = time.monotonic()
@@ -620,26 +645,48 @@ def reload_ids(configctl=None):
     return 'configctl ids reload: %s' % (said or done.stderr.strip() or 'no answer, status %d' % done.returncode)
 
 
+def reload_rules(summary, changed):
+    """The Intrusion Detection's rules installed again and Suricata told (reload_ids()), what came of it in the summary:
+    'reload', and among its errors where it failed. One at a time (RELOAD_LOCK, waited for RELOAD_TIMEOUT seconds at
+    most), as two installRules.py at once write the same files. changed: this run knows of a change; else it is done
+    only where it is still due once another run has ended. It stays due, in what is kept, until it is done - and still
+    then, where the file was written again meanwhile: what was installed may be the file before."""
+    handle = locked(RELOAD_LOCK, RELOAD_TIMEOUT)
+    try:
+        summary['reload_due'] = changed or load().get('reload_due') is True
+        if not summary['reload_due']:
+            return
+        before = current(RULES)
+        summary['reload'] = reload_ids()
+        if summary['reload'] != 'ok':
+            summary['errors'].append(summary['reload'])
+        lock = locked()
+        if lock is not None:
+            with lock:
+                summary['reload_due'] = summary['reload'] != 'ok' or current(RULES) != before
+                kept = load()
+                if kept:
+                    kept['reload_due'] = summary['reload_due']
+                    keep(kept)
+    finally:
+        if handle is not None:
+            handle.close()
+
+
 def main(argv):
     verb = argv[1] if len(argv) > 1 else ''
     try:
         if verb == 'write':
             print(json.dumps(write()))
         elif verb in ('start', 'refresh'):
-            due = load().get('reload_due') is True
             summary = write() if verb == 'start' else refresh()
             # a reload that failed before - configd busy - is asked for again, though the file has not changed since
-            if summary.get('changed') or (due and summary.get('status') == 'ok'):
-                summary['reload'] = reload_ids()
-                if summary['reload'] != 'ok':
-                    summary['errors'].append(summary['reload'])
-                handle = locked()
-                if handle is not None:
-                    with handle:
-                        kept = load()
-                        if kept:
-                            kept['reload_due'] = summary['reload'] != 'ok'
-                            keep(kept)
+            if summary.get('changed') or (summary.get('reload_due') is True and summary.get('status') == 'ok'):
+                reload_rules(summary, summary.get('changed') is True)
+            print(json.dumps(summary))
+        elif verb == 'reload':
+            summary = {'status': 'ok', 'errors': []}
+            reload_rules(summary, True)
             print(json.dumps(summary))
         elif verb == 'remove':
             handle = locked()
@@ -648,12 +695,14 @@ def main(argv):
             summary = {'status': 'ok' if problem is None else 'failed', 'changed': changed, 'lines': 0, 'rules': {},
                        'errors': [problem] if problem else []}
             if handle is not None:
+                if changed or load().get('reload_due') is True:
+                    summary['reload_due'] = True
                 keep(summary)
                 handle.close()
             print(json.dumps(summary))
         else:
             print(json.dumps({'status': 'failed', 'changed': False,
-                              'errors': ['usage: suricata_rules.py write|start|refresh|remove']}))
+                              'errors': ['usage: suricata_rules.py write|start|refresh|reload|remove']}))
     except Exception as error:                                           # noqa: BLE001
         # said, never raised: configd and the page read the answer
         print(json.dumps({'status': 'failed', 'changed': False, 'errors': ['the Suricata rules: %r' % error]}))

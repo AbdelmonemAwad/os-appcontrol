@@ -20,6 +20,9 @@ use OPNsense\Core\Backend;
 
 class ServiceController extends ApiControllerBase
 {
+    /* what pf said of the rules the last filter reload gave it: OPNsense takes it away once pf took them */
+    private const REFUSED = '/tmp/rules.debug.error';
+
     private function json($action, $params = null)
     {
         $backend = new Backend();
@@ -212,7 +215,8 @@ class ServiceController extends ApiControllerBase
      * application no longer blocked is handed back. Read again and not restarted: it keeps what it
      * remembers, so an application blocked now has the connections it named as it cut at once. When the
      * aliases could not be written nothing more is done, except that classifying turned off stops the
-     * classifier and takes the Suricata rules away all the same: off means it does not act.
+     * classifier and takes the Suricata rules away all the same: off means it does not act. A filter
+     * reload that did not load is said among the errors; every other step is done all the same.
      */
     public function reconfigureAction()
     {
@@ -230,7 +234,11 @@ class ServiceController extends ApiControllerBase
             }
             return $result;
         }
-        $backend->configdRun('filter reload skip_alias');
+        $unloaded = $this->reloadFilter($backend);
+        if ($unloaded !== '') {
+            $result['status'] = 'failed';
+            $result['errors'] = array_merge((array)($result['errors'] ?? []), [$unloaded]);
+        }
         $backend->configdRun('cron restart');
         $result['gone_tables'] = json_decode((string)$backend->configdRun('appcontrol flush'), true);
         $result['suricata'] = $this->suricata($backend);
@@ -242,9 +250,34 @@ class ServiceController extends ApiControllerBase
     }
 
     /**
-     * the Suricata rules of the Rules tab written as the settings say, and - when the file changed - the
-     * Intrusion Detection's rules installed again and Suricata told to read them (OPNsense's own ids reload:
-     * installRules.py, then its signal); suricata_rules.py's answer
+     * The filter reloaded, so the rules of the aliases just made are pf's: '' where pf took them, else what to
+     * say. configd answers "OK", or "Error" and the status of the script it ran, and nothing where it is away
+     * or the reload took over two minutes. "OK" is the answer too where pf refused the rules: OPNsense then
+     * loads those before them again and leaves REFUSED where it is (filter.inc). One from before this reload
+     * says nothing of it - with the firewall disabled none is written - nor does an empty one, that of another
+     * reload just begun. /tmp/rules.error is not asked: OPNsense writes it of an alias of ports by URL too.
+     */
+    private function reloadFilter(Backend $backend)
+    {
+        $began = time();
+        $answer = trim((string)$backend->configdRun('filter reload skip_alias'));
+        if (strpos($answer, 'OK') !== 0) {
+            return trim(gettext('Filter reload did not finish.') . ' ' . $answer);
+        }
+        clearstatcache();
+        if (is_file(self::REFUSED) && filesize(self::REFUSED) > 0 && filemtime(self::REFUSED) >= $began) {
+            return gettext('Filter reload did not finish.') . ' (' . gettext('last rule set refused by pf') . ')';
+        }
+        return '';
+    }
+
+    /**
+     * the Suricata rules of the Rules tab written as the settings say, and - when the file changed, or the
+     * Intrusion Detection has not taken an earlier change yet - the Intrusion Detection's rules installed again
+     * and Suricata told to read them (suricata_rules.py reload: OPNsense's own ids reload, installRules.py, then
+     * its signal); suricata_rules.py's answer, with what the reload could not do among its errors. A reload that
+     * takes longer than the two minutes configd's answer is waited for goes on, and is no error: the script keeps
+     * what comes of it, and the classifier does again one that failed.
      */
     private function suricata($backend)
     {
@@ -252,8 +285,13 @@ class ServiceController extends ApiControllerBase
         if (!is_array($answer)) {
             return ['status' => 'failed', 'changed' => false, 'errors' => [gettext('No answer could be read.')]];
         }
-        if (!empty($answer['changed'])) {
-            $backend->configdRun('ids reload');
+        if (!empty($answer['changed']) || !empty($answer['reload_due'])) {
+            $began = hrtime(true);
+            $told = json_decode((string)$backend->configdRun('appcontrol idsreload'), true);
+            $seconds = (hrtime(true) - $began) / 1e9;
+            $errors = is_array($told) ? (array)($told['errors'] ?? []) :
+                ($seconds < 110 ? [gettext('No answer could be read.')] : []);
+            $answer['errors'] = array_merge((array)($answer['errors'] ?? []), $errors);
         }
         return $answer;
     }

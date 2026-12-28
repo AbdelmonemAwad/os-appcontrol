@@ -13,13 +13,13 @@ temporary root.
 
 As os-trafficpriority's test: the scripts are run with sh from a copy of the repository in which their
 absolute paths are moved into the temporary root - /usr/local, /var/db/os-appcontrol, /var/run, PHP's
-/var/lib/php/tmp, the caches in /tmp, /conf/config.xml, /sbin/pfctl, /bin/pkill, /sbin/mount,
-/sbin/umount, /usr/sbin/daemon, /etc/rc.subr - and stand-ins answer for what only a firewall has:
-service, configctl, pkg, pfctl, pkill, mount, umount, daemon and rc.subr, each writing down how it was
-called (pkill kills nothing here; mount and umount keep a table of their own). Two things FreeBSD does
-otherwise are bridged in the copy: BSD's `cp -R dir/` copies what dir holds, written `dir/.` for GNU's
-cp; BSD's `mktemp -t prefix` takes a prefix, which a stand-in gives GNU's mktemp; and install's -o root
--g wheel, which a test run by anyone cannot take, is left out by a stand-in.
+/var/lib/php/tmp, the caches in /tmp, /tmp/rules.debug, /conf/config.xml, /sbin/pfctl, /bin/pkill,
+/sbin/mount, /sbin/umount, /usr/sbin/daemon, /etc/rc.subr - and stand-ins answer for what only a firewall
+has: service, configctl, pkg, pfctl, pkill, mount, umount, daemon and rc.subr, each writing down how it was
+called (pkill kills nothing here; mount and umount keep a table of their own). What FreeBSD does
+otherwise is bridged in the copy: BSD's `mktemp -t prefix` takes a prefix, which a stand-in gives GNU's
+mktemp; and install's -o root -g wheel, which a test run by anyone cannot take, is left out by a
+stand-in.
 
 What is checked is what the scripts do: which files are laid down with which modes, where the menu
 goes, that nothing is copied when a file has a syntax error, the package ndpi installed when it is
@@ -27,7 +27,11 @@ not there and removed only when the installer installed it and nothing needs it,
 and the classifier started (on by default) or stopped (off in Settings), the window files' tmpfs
 mounted at the classifier's start and taken down at its stop, the classifier stopped and the aliases
 taken out before the files go, the tmpfs taken down by every removal, the tables of aliases gone
-emptied, nothing of the plugin left, and nothing done by the old package's pre-deinstall in an upgrade.
+emptied - which are gone is read from a config.xml that has its end, one being saved given 5 seconds -
+nothing of the plugin left, and nothing done by the old package's pre-deinstall in an upgrade;
+that a filter reload which did not finish is said by the installer; and that the removal is said to be
+done only where pf holds none of the plugin's rules and the Intrusion Detection no copy of its Suricata
+rules - what is left of either is said, by uninstall.sh with exit status 1.
 
     python3 tools/test-install.py"""
 import os
@@ -60,6 +64,11 @@ RC_SUBR = ('load_rc_config() { :; }\nwarn() { echo "${name}: WARNING: $*" >&2; }
            'run_rc_command() {\n\tcase "$1" in\n\t*start) ${start_cmd} ;;\n\t*stop) ${stop_cmd} ;;\n'
            '\t*status) ${status_cmd} ;;\n\t*reload) case " ${extra_commands} " in *" reload "*) ${reload_cmd} ;; esac ;;\n'
            '\tesac\n}\n')
+DEBUG = '/tmp/rules.debug'
+# as OPNsense writes a plugin's rule, and one of the owner's, in /tmp/rules.debug; pfctl -s rules prints the label
+PLUGIN_RULE = ('block in log quick inet from {any} to {<appcontrol_YouTube>} label "%s" '
+               '# Application Control: block YouTube%s\n')
+OWNERS_RULE = 'block in log quick on em1 inet from {any} to {<appcontrol_YouTube>} label "%s" # my own rule\n'
 CACHES = ['/var/lib/php/tmp/opnsense_menu_cache.xml', '/var/lib/php/tmp/opnsense_acl_cache.json',
           '/tmp/opnsense_menu_cache.xml', '/tmp/opnsense_acl_cache.json']
 COMMIT = '0123456789abcdef0123456789abcdef01234567'
@@ -88,6 +97,7 @@ class Box:
         self.calls = os.path.join(tmp, 'calls')
         self.pkgdb = os.path.join(tmp, 'pkgdb')
         self.tables = os.path.join(tmp, 'pf-tables')
+        self.rules = os.path.join(tmp, 'pf-rules')
         os.makedirs(self.fake)
         os.makedirs(self.bin)
         os.makedirs(self.pkgdb)
@@ -100,20 +110,26 @@ class Box:
             path = os.path.join(self.repo, script)
             text = open(path, encoding='utf-8').read()
             # a path where one starts, not one inside another (/var/lib/php/tmp/ holds /tmp/ too)
-            text = re.sub(r'(?<![\w/.-])(/usr/local/|/var/lib/php/tmp/|/tmp/opnsense_|/sbin/pfctl|/var/db/os-appcontrol|'
+            text = re.sub(r'(?<![\w/.-])(/usr/local/|/var/lib/php/tmp/|/tmp/opnsense_|/tmp/rules\.debug|/sbin/pfctl|'
+                          r'/var/db/os-appcontrol|'
                           r'/var/run/appcontrol|/conf/config\.xml|/bin/pkill|/sbin/u?mount\b|/usr/sbin/daemon\b|'
                           r'/etc/rc\.subr)',
                           lambda m: self.fake + m.group(1), text)
-            text = text.replace('cp -R "${HERE}/src/" ', 'cp -R "${HERE}/src/." ')
             with open(path, 'w', encoding='utf-8', newline='\n') as handle:
                 handle.write(text)
         hook = self.fake + HOOK
         log = self.calls
-        # configctl appcontrol suricata answers that the rules file changed while the file tmp/suricata-changed is there
+        # configctl appcontrol suricata answers what the file tmp/suricata-changed holds while it is there, the filter's
+        # reload what tmp/filter-answer does; ids reload takes the installed copy out while tmp/ids-reloads is there
         self.changed = os.path.join(tmp, 'suricata-changed')
+        self.filter = os.path.join(tmp, 'filter-answer')
+        self.ids = os.path.join(tmp, 'ids-reloads')
         self.stub('configctl', 'echo "configctl $* hook=$([ -f %s ] && echo yes || echo no)" >> %s\n'
-                               'if [ "$*" = "appcontrol suricata" ] && [ -f %s ]; then echo \'{"status": "ok", "changed": true}\'; '
-                               'else echo OK; fi' % (hook, log, self.changed))
+                               '[ "$1" = -w ] && shift 2\n'
+                               'case "$*" in\n"appcontrol suricata") cat %s 2> /dev/null && exit ;;\n'
+                               '"filter reload skip_alias") cat %s 2> /dev/null && exit ;;\n'
+                               '"ids reload") [ -f %s ] && rm -f %s ;;\nesac\necho OK'
+                  % (hook, log, self.changed, self.filter, self.ids, self.fake + SURICATA_INSTALLED))
         self.stub('service', 'echo "service $*" >> %s' % log)
         self.stub('mktemp', 'if [ "$1" = -d ] && [ "$2" = -t ]; then exec /usr/bin/env mktemp -d '
                             '"${TMPDIR:-/tmp}/$3.XXXXXX"; fi\nexec /usr/bin/env mktemp "$@"', real='mktemp')
@@ -128,7 +144,8 @@ class Box:
                   % (log, self.pkgdb, self.pkgdb, self.pkgdb, self.pkgdb, self.pkgdb))
         os.makedirs(self.fake + '/sbin')
         self.write(self.fake + '/sbin/pfctl', '#!/bin/sh\necho "pfctl $*" >> %s\n'
-                   'case "$*" in "-v -s Tables") cat %s 2>/dev/null ;; esac\n' % (log, self.tables), 0o755)
+                   'case "$*" in "-v -s Tables") cat %s 2>/dev/null ;; "-s rules") cat %s 2>/dev/null ;; esac\n'
+                   % (log, self.tables, self.rules), 0o755)
         os.makedirs(self.fake + '/bin')
         self.write(self.fake + '/bin/pkill', '#!/bin/sh\necho "pkill $*" >> %s\nexit 1\n' % log, 0o755)
         # mount -p lists the table kept here; mount -t ... adds its last argument, umount takes it out
@@ -146,6 +163,16 @@ class Box:
 
     def config(self, text):
         self.write(self.fake + '/conf/config.xml', text)
+
+    def saved(self, text, seconds):
+        """config.xml being saved, as OPNsense does it: empty until so many seconds have been waited, then this text;
+        without seconds, empty all along. The script's sleep writes its second down and passes it at once."""
+        conf = self.fake + '/conf/config.xml'
+        self.config('')
+        self.stub('sleep', 'echo "sleep $*" >> %s\nlater=%s.$(grep -c "^sleep " %s)\n[ ! -f "$later" ] || mv "$later" %s'
+                  % (self.calls, conf, self.calls, conf))
+        if seconds:
+            self.write('%s.%d' % (conf, seconds), text)
 
     def stub(self, name, body, real=None):
         path = os.path.join(self.bin, name)
@@ -271,9 +298,10 @@ with tempfile.TemporaryDirectory() as tmp:
     check('install.sh: configd restarted, then the aliases, the filter, cron, the Suricata rules of the Rules tab - '
           'unchanged, so no reload of the Intrusion Detection - and the classifier started',
           box.called('configctl') + box.called('service'),
-          ['configctl appcontrol apply hook=yes', 'configctl filter reload skip_alias hook=yes',
+          ['configctl -w 60 appcontrol apply hook=yes', 'configctl filter reload skip_alias hook=yes',
            'configctl cron restart hook=yes', 'configctl appcontrol suricata hook=yes', 'configctl appcontrol restart hook=yes',
            'service configd restart'])
+    check('install.sh, the filter reloaded: nothing said of it', 'filter reload' in out, False)
     check('install.sh: the modes', [box.mode(p) for p in (
         '/usr/local/opnsense/scripts/appcontrol/classify.py', '/usr/local/opnsense/scripts/appcontrol/aliases.php',
         '/usr/local/opnsense/scripts/appcontrol/place-menu.sh', RC, HOOK,
@@ -282,13 +310,29 @@ with tempfile.TemporaryDirectory() as tmp:
         '/usr/local/opnsense/scripts/appcontrol/release-keys/xgs-release-key-13ed7f86.pub',
         '/usr/local/opnsense/scripts/appcontrol/suricata_rules.py', SURICATA_TEMPLATE)],
         [0o755, 0o755, 0o755, 0o755, 0o644, 0o644, 0o644, 0o644, 0o644, 0o755, 0o644])
-    box.write(box.changed, '')
+    for answer, what in (('{"status": "ok", "changed": true}', 'the Suricata rules changed'),
+                         ('{"status": "ok", "changed": false, "reload_due": true}', 'the Suricata rules as they were, but not '
+                          'taken by the Intrusion Detection yet')):
+        box.write(box.changed, answer)
+        box.forget()
+        rc, out = box.run('install/install.sh')
+        check('install.sh, %s: the Intrusion Detection\'s rules installed again and Suricata told, before the classifier' % what,
+              box.called('configctl')[3:6], ['configctl appcontrol suricata hook=yes', 'configctl appcontrol idsreload hook=yes',
+                                             'configctl appcontrol restart hook=yes'])
+    box.write(box.changed, '{"status": "ok", "changed": false, "reload_due": false}')
     box.forget()
-    rc, out = box.run('install/install.sh')
-    check('install.sh, the Suricata rules changed: the Intrusion Detection\'s rules installed again and Suricata told, before '
-          'the classifier', box.called('configctl')[3:6],
-          ['configctl appcontrol suricata hook=yes', 'configctl ids reload hook=yes', 'configctl appcontrol restart hook=yes'])
+    box.run('install/install.sh')
+    check('install.sh, the Suricata rules as they were and taken: no reload', box.called('configctl appcontrol idsreload'), [])
     os.remove(box.changed)
+    for answer in ('Error (1)\n', ''):
+        box.write(box.filter, answer)
+        box.forget()
+        rc, out = box.run('install/install.sh')
+        check('install.sh, the filter\'s reload answering %r: said, the rest done all the same' % answer,
+              (rc, 'The filter reload did not finish' in out, box.called('configctl')[-1], out.strip().splitlines()[-1]),
+              (0, True, 'configctl appcontrol restart hook=yes',
+               'Application Control installed: Firewall > Application Control (classifying)'))
+    os.remove(box.filter)
     check('install.sh: the state directory, 0750', box.mode(STATE), 0o750)
     installed = box.read('/usr/local/share/os-appcontrol/installed.json') or ''
     check('install.sh: the commit recorded for the self-update, and that it installed ndpi',
@@ -305,8 +349,7 @@ with tempfile.TemporaryDirectory() as tmp:
           'classifier stopped, ndpi left as it is',
           (rc, out.strip().splitlines()[-1:], box.called('configctl appcontrol'), box.called('pkg')),
           (0, ['Application Control installed: XGS > Application Control (classifying is off in Settings)'],
-           ['configctl appcontrol apply hook=yes', 'configctl appcontrol suricata hook=yes', 'configctl appcontrol stop hook=yes'],
-           ['pkg info -e ndpi']))
+           ['configctl appcontrol suricata hook=yes', 'configctl appcontrol stop hook=yes'], ['pkg info -e ndpi']))
     check('install.sh again: ndpi there before, so not marked as installed by it',
           os.path.exists(box.fake + '/usr/local/share/os-appcontrol/ndpi-installed'), False)
 
@@ -394,15 +437,59 @@ with tempfile.TemporaryDirectory() as tmp:
     check('uninstall.sh: nothing of the plugin left - files, state, pidfiles', box.plugin_files(), [])
     check('uninstall.sh: the window files\' tmpfs taken down, should the rc script not have', box.called('umount'),
           ['umount -f %s' % (box.fake + WORK)])
-    check('uninstall.sh: then configd, the filter and cron, without the hook',
-          [c for c in calls if c.startswith(('service', 'configctl filter', 'configctl cron'))],
-          ['service configd restart', 'configctl filter reload skip_alias hook=no', 'configctl cron restart hook=no'])
+    check('uninstall.sh: then configd, the filter - its socket waited for - and cron, without the hook',
+          [c for c in calls if c.startswith(('service', 'configctl -w', 'configctl filter', 'configctl cron'))],
+          ['service configd restart', 'configctl -w 60 filter reload skip_alias hook=no', 'configctl cron restart hook=no'])
     check('uninstall.sh: the tables of aliases gone taken out of pf, one a rule still holds among them - a kill empties it and '
           'pf drops it when it frees the rule; one whose alias is there, and pf\'s own, left',
           box.called('pfctl -t'), ['pfctl -t appcontrol_cat_Gone -T kill', 'pfctl -t appcontrol_cat_Used -T kill'])
     check('uninstall.sh: ndpi left, as it was there before', (box.called('pkg'), rc, out.strip().splitlines()[-1]),
           ([], 0, 'Application Control removed; its settings stay in config.xml'))
-    check('uninstall.sh, no Suricata rules of the Rules tab: the Intrusion Detection left alone', box.called('configctl ids'), [])
+    check('uninstall.sh, no Suricata rules of the Rules tab: the Intrusion Detection left alone',
+          [c for c in box.called('configctl') if 'ids' in c], [])
+
+    # what pf and the Intrusion Detection are left with: said, exit 1; the owner's rules, a table's kill, are no part of it
+    labels = [c * 32 for c in '1234']
+    listed = 'block drop in log quick on em1 inet from any to <appcontrol_YouTube> label "%s"\n'
+    gone = 'Application Control removed; its settings stay in config.xml'
+    for what, debug, before, pf, want in (
+            ('none of the plugin\'s rules left in pf, one of the owner\'s that names its table there',
+             PLUGIN_RULE % (labels[0], ''), '', listed % labels[3], (0, [gone])),
+            ('pf refused the reload: the rules of before still there', PLUGIN_RULE % (labels[0], ' from LAN net'), '',
+             listed % labels[0] + listed % labels[3], (1, 1)),
+            ('pf refused the rules written last, whose labels are others: those of the time before counted',
+             PLUGIN_RULE % (labels[2], ''), PLUGIN_RULE % (labels[0], '') + PLUGIN_RULE % (labels[1], ' from Kids'),
+             listed % labels[0] + listed % labels[1] + listed % labels[3], (1, 2)),
+            ('no rule of the plugin\'s ever written', '', '', listed % labels[3], (0, [gone]))):
+        box.run('install/install.sh')
+        box.write(box.fake + DEBUG, OWNERS_RULE % labels[3] + debug)
+        box.write(box.fake + DEBUG + '.old', OWNERS_RULE % labels[3] + before)
+        box.write(box.rules, pf)
+        rc, out = box.run('install/uninstall.sh')
+        said = out.strip().splitlines()
+        got = (rc, said if rc == 0 else [int(n) for n in re.findall(r'pf still holds (\d+) of its rules', out)])
+        check('uninstall.sh, %s' % what, got + (box.plugin_files(),), (want[0], want[1] if rc == 0 else [want[1]], []))
+        if rc:
+            check('uninstall.sh, the same: not said to be removed whole', gone in out, False)
+    box.write(box.rules, '')
+
+    def being_saved(script):
+        """config.xml being saved as a removal looks: empty, it names no alias, and that is not the aliases gone"""
+        named = ON.replace('</OPNsense>', '<Firewall><Alias><aliases><alias><name>appcontrol_cat_Web</name></alias>'
+                                          '</aliases></Alias></Firewall></OPNsense>')
+        killed = ['pfctl -t appcontrol_cat_Gone -T kill', 'pfctl -t appcontrol_cat_Used -T kill']
+        for what, seconds, want in (
+                ('whole 2 seconds later: waited for, the table of the alias it names left', 2, ['sleep 1'] * 2 + killed),
+                ('and never whole: 5 seconds waited, every table left', None, ['sleep 1'] * 5)):
+            box.saved(named, seconds)
+            box.forget()
+            box.run(script)
+            check('%s, config.xml empty as it looks, %s' % (os.path.basename(script), what),
+                  box.called('sleep') + box.called('pfctl -t'), want)
+        os.remove(os.path.join(box.bin, 'sleep'))
+        box.config(named)
+
+    being_saved('install/uninstall.sh')
 
     # the Suricata rules of the Rules tab there: taken out of the Intrusion Detection's local rules, which are installed again
     box.run('install/install.sh')
@@ -419,11 +506,25 @@ with tempfile.TemporaryDirectory() as tmp:
     box.run('install/install.sh')
     box.write(box.fake + SURICATA_INSTALLED, '# rules\n')
     box.write(box.fake + SURICATA_WRITER, '# half written by a writer of its own\n')
+    box.write(box.ids, '')
     box.forget()
     rc, out = box.run('install/uninstall.sh')
     check('uninstall.sh, the rules file gone but its installed copy left in opnsense.rules/: the Intrusion Detection\'s rules '
           'installed again all the same, which takes it out; a file a writer left half written taken away',
-          (box.called('configctl ids'), os.path.exists(box.fake + SURICATA_WRITER)), (['configctl ids reload hook=yes'], False))
+          (rc, [c for c in box.called('configctl') if 'ids' in c], os.path.exists(box.fake + SURICATA_WRITER)),
+          (0, ['configctl ids reload hook=yes'], False))
+    # that reload failing: asked for once more after configd's restart, and the copy it leaves said
+    os.remove(box.ids)
+    box.run('install/install.sh')
+    box.write(box.fake + SURICATA_RULES, '# rules\n')
+    box.write(box.fake + SURICATA_INSTALLED, '# rules\n')
+    box.forget()
+    rc, out = box.run('install/uninstall.sh')
+    asked = [c for c in box.called() if c.startswith(('service', 'configctl ids', 'configctl -w'))]
+    check('uninstall.sh, the Intrusion Detection\'s reload failing: asked for once more once configd is back, its copy said to be '
+          'left, exit 1', (rc, asked, 'the Intrusion Detection still has its Suricata rules' in out, gone in out),
+          (1, ['configctl ids reload hook=yes', 'service configd restart', 'configctl -w 60 ids reload hook=no',
+               'configctl -w 60 filter reload skip_alias hook=no'], True, False))
     os.remove(box.fake + SURICATA_INSTALLED)
 
     # install.sh, ndpi not there; uninstall.sh removes it only when nothing needs it
@@ -468,20 +569,27 @@ with tempfile.TemporaryDirectory() as tmp:
                                                    '(classifying)'))
     check('post-install.sh: configd, then the aliases, the filter, cron, the Suricata rules and the classifier',
           box.called('configctl') + box.called('service'),
-          ['configctl appcontrol apply hook=yes', 'configctl filter reload skip_alias hook=yes', 'configctl cron restart hook=yes',
-           'configctl appcontrol suricata hook=yes', 'configctl appcontrol restart hook=yes', 'service configd restart'])
+          ['configctl -w 60 appcontrol apply hook=yes', 'configctl filter reload skip_alias hook=yes',
+           'configctl cron restart hook=yes', 'configctl appcontrol suricata hook=yes', 'configctl appcontrol restart hook=yes',
+           'service configd restart'])
+    check('post-install.sh, the filter reloaded: nothing said of it', 'filter reload' in out, False)
     check('post-install.sh: the state directory', box.mode(STATE), 0o750)
-    box.write(box.changed, '')
-    box.forget()
-    box.run('pkg/post-install.sh')
-    check('post-install.sh, the Suricata rules changed: the Intrusion Detection\'s rules installed again, Suricata told',
-          box.called('configctl')[3:5], ['configctl appcontrol suricata hook=yes', 'configctl ids reload hook=yes'])
+    for answer, what in (('{"status": "ok", "changed": true}', 'the Suricata rules changed'),
+                         ('{"status": "ok", "changed": false, "reload_due": true}', 'a reload still due')):
+        box.write(box.changed, answer)
+        box.write(box.filter, 'Error (1)\n')
+        box.forget()
+        rc, out = box.run('pkg/post-install.sh')
+        check('post-install.sh, %s: the Intrusion Detection\'s rules installed again, Suricata told; the filter\'s reload '
+              'failing: said' % what, (box.called('configctl')[3:5], rc, 'The filter reload did not finish' in out),
+              (['configctl appcontrol suricata hook=yes', 'configctl appcontrol idsreload hook=yes'], 0, True))
     os.remove(box.changed)
+    os.remove(box.filter)
     box.config(OFF)
     box.forget()
     rc, out = box.run('pkg/post-install.sh')
     check('post-install.sh, classifying off: the classifier stopped', box.called('configctl appcontrol'),
-          ['configctl appcontrol apply hook=yes', 'configctl appcontrol suricata hook=yes', 'configctl appcontrol stop hook=yes'])
+          ['configctl appcontrol suricata hook=yes', 'configctl appcontrol stop hook=yes'])
     box.write(box.fake + RC, '#!/bin/sh\necho "rc.d appcontrol $*" >> %s\n' % box.calls, 0o755)
     box.write(box.fake + SURICATA_RULES, '# rules\n')
     box.forget()
@@ -517,17 +625,33 @@ with tempfile.TemporaryDirectory() as tmp:
     check('post-deinstall.sh: configd, the Suricata rules pre-deinstall left - taken out, the Intrusion Detection\'s rules '
           'installed again - the filter and cron, the tables of aliases gone taken out of pf, one a rule still holds among them',
           box.called('service') + [c for c in box.called('configctl')] + box.called('pfctl -t'),
-          ['service configd restart', 'configctl ids reload hook=no', 'configctl filter reload skip_alias hook=no',
+          ['service configd restart', 'configctl -w 60 ids reload hook=no', 'configctl -w 60 filter reload skip_alias hook=no',
            'configctl cron restart hook=no', 'pfctl -t appcontrol_cat_Gone -T kill', 'pfctl -t appcontrol_cat_Used -T kill',
            'pfctl -t appcontrol_cat_Web -T kill'])
+    check('post-deinstall.sh, nothing left: said to be removed', (rc, out.strip().splitlines()[-1]), (0, gone))
     check('post-deinstall.sh: the window files\' tmpfs taken down before the state goes', box.called('umount'),
           ['umount -f %s' % (box.fake + WORK)])
     box.write(box.fake + SURICATA_INSTALLED, '# rules\n')
+    box.write(box.ids, '')
     box.forget()
-    box.run('pkg/post-deinstall.sh')
+    rc, out = box.run('pkg/post-deinstall.sh')
     check('post-deinstall.sh, the rules file gone and its installed copy left - pre-deinstall\'s reload failed: the reload '
-          'asked again, which takes it out', box.called('configctl ids'), ['configctl ids reload hook=no'])
+          'asked again, which takes it out', ([c for c in box.called('configctl') if 'ids' in c], rc, gone in out),
+          (['configctl -w 60 ids reload hook=no'], 0, True))
+    # what is left is said; pkg goes on whatever the script answers
+    os.remove(box.ids)
+    box.write(box.fake + SURICATA_INSTALLED, '# rules\n')
+    rc, out = box.run('pkg/post-deinstall.sh')
+    check('post-deinstall.sh, that reload failing too: the copy said to be left',
+          (rc, 'the Intrusion Detection still has its Suricata rules' in out, gone in out), (0, True, False))
     os.remove(box.fake + SURICATA_INSTALLED)
+    box.write(box.fake + DEBUG, OWNERS_RULE % labels[3] + PLUGIN_RULE % (labels[2], ''))
+    box.write(box.fake + DEBUG + '.old', PLUGIN_RULE % (labels[0], ''))
+    box.write(box.rules, listed % labels[0] + listed % labels[3])
+    rc, out = box.run('pkg/post-deinstall.sh')
+    check('post-deinstall.sh, pf refused the reload: the rule of before still there said, the owner\'s not counted',
+          (rc, re.findall(r'pf still holds (\d+) of its rules', out), gone in out), (0, ['1'], False))
+    being_saved('pkg/post-deinstall.sh')
 
 print('%d of %d checks failed' % (failures, checks) if failures else '%d checks passed' % checks)
 sys.exit(1 if failures else 0)

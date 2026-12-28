@@ -105,7 +105,9 @@ one page:
   blocked or chosen and not applied yet, the connections cut and the packets its block rules stopped
   since the rules were last loaded; a line under the cards, what is blocked and whether os-xgs-npu's *Cut
   in hardware* is on - or the os-xgs-npu installed too old for it. *Log what is blocked* (off) logs each
-  packet the rules drop;
+  packet the rules drop. An application chosen stays chosen where the installed nDPI's list does not hold it -
+  nDPI not there, its list not read, or a later nDPI that names it otherwise - until it is taken out of its
+  field;
 - **rules, by source** - the Rules tab, a grid of rules each with its source, its application and its
   action: Block, for the devices of the source alone - the plugin's block rule from there, their
   connections cut, a Suricata rule - or Alert, a Suricata rule alone. The grid says what each does now,
@@ -127,8 +129,8 @@ handed back, and the Suricata rules of the Rules tab are taken away.
 
 ## How a connection is named
 
-The design is phase 0's, settled on 2026-11-17 by the plan, the new-plugin standard and a lab of nDPI
-itself on a lab XGS 3300 and XGS 136 - nDPI's runs, not this plugin's:
+The design was settled on 2026-11-17, after nDPI itself had been run on a lab XGS 3300 and XGS 136 - nDPI's
+runs, not this plugin's:
 
 - **read, never in the way** - on each internal interface (one with an address of its own and no
   gateway - its own, or one in System: Gateways - unless Settings names others), `tcpdump -p` copies
@@ -144,7 +146,7 @@ itself on a lab XGS 3300 and XGS 136 - nDPI's runs, not this plugin's:
   `ndpiReader` as a small file, on a tmpfs the rc script mounts at the start and takes down at the
   stop: never on the disk (160 MiB at most, memory only for what is in it; without it the classifier
   writes nothing, and says why). nDPI stops looking at a connection after its first 8 packets here
-  (`--cfg=NULL,packets_limit_per_flow,8`), which was enough for every connection of phase 0's lab. A
+  (`--cfg=NULL,packets_limit_per_flow,8`), which was enough for every connection of the first lab. A
   connection is never cut in two by a window's end; what it sends after its first 16 packets is
   counted, not kept. A window keeps at most 32 MiB an interface, checked before each packet: past it,
   a connection keeps nothing more, and is judged only if nDPI names it from what it kept. A SYN on two
@@ -161,7 +163,7 @@ itself on a lab XGS 3300 and XGS 136 - nDPI's runs, not this plugin's:
 - **twice, once without guessing** - `ndpiReader -C` writes a row for each connection it names, and
   leaves out those it cannot: that is from nDPI's source (de5c784), not measured - without `-v` it
   writes only the flows that have a protocol, and reads a file to its end without purging any flow;
-  phase 0's lab had no connection nDPI could not name. It is run once as it is and once with `-d`, its
+  the first lab had no connection nDPI could not name. It is run once as it is and once with `-d`, its
   own "use only DPI": a connection named only in the first run was named by a guess. One interface's
   file at a time, its two runs together - never more than two `ndpiReader` at once - and the file and
   its CSVs removed once read. A run that cannot start, fails, writes no CSV or is still going at 120
@@ -178,7 +180,8 @@ itself on a lab XGS 3300 and XGS 136 - nDPI's runs, not this plugin's:
   page too, and no category is taken from it, while the applications chosen in Settings fill their
   tables still;
 - **a clock that steps** - back, or forward past windows not yet closed: the windows still open are
-  dropped, counted in status.json, and the windows begin again with the one now;
+  dropped, counted in status.json, and the windows begin again with the one now; a capture that waits to be
+  started again is started then;
 - **JA4 and the server name** - read by the service from the client's first segments, put together:
   the ClientHello's server name, its first ALPN and its JA4 fingerprint as FoxIO's specification
   defines it. JA4 is read from TLS over TCP only; QUIC's ClientHello is encrypted, and for QUIC the
@@ -189,7 +192,7 @@ into hardware on its own schedule, and the service classifies what the host saw 
 
 ## How an application is blocked
 
-The design is the plan's (svc-2-11) with phase 0's settled points 5 and 6: a table for the application
+A table for the application
 with an expiry, a block rule the plugin registers, and the connections open to it cut, by their two ends,
 in the coprocessor first where os-xgs-npu is installed:
 
@@ -204,7 +207,9 @@ in the coprocessor first where os-xgs-npu is installed:
   in the table is dropped where it enters, from a LAN, a VLAN or a VPN alike, on every port - so another
   service on the same address, a front end of Google's or a CDN's, is blocked as well; the firewall's own
   connections go out and are not held by it. It stops new connections only: pf lets a packet of a state it
-  holds through before any rule;
+  holds through before any rule. An Apply whose filter reload did not load the rules says so in red, with
+  why - configd's answer, or that pf refused the rules and goes on with those before - and does its other
+  steps all the same;
 - **what goes into a blocked table** - what a device sends names its connection, the server name of TLS and
   QUIC or HTTP's Host, and a device can write any name to any address: one TLS connection, or one UDP
   packet, naming the blocked application to the office's resolver would otherwise have the rule hold every
@@ -216,9 +221,10 @@ in the coprocessor first where os-xgs-npu is installed:
   is taken out: a QUIC connection to it is named from its first packet, which the rule drops after the
   capture has seen it - the latest four names of the latest 20,000 servers are kept for that, 7.7 MB at the
   most as measured here. A server nothing vouches for stays out of the table, and its connection alone is
-  cut - the plan's "the block restricted to cutting the connection where it is needed". A table that becomes
+  cut: the block goes no further than the connection it is needed for. A table that becomes
   blocked is emptied first, so what went into it while its application was only in *Application tables*, on
-  a name alone, leaves it; a restart that finds it blocked before (status.json) leaves it as it is. It never
+  a name alone, leaves it; a restart that finds it blocked before (status.json) - one after an error that
+  ended the classifier too - leaves it as it is. It never
   holds the firewall's own addresses, those of its internal networks, nor an address that is not on the
   internet - private (RFC 1918), shared (RFC 6598), unique-local - as Python's `ipaddress` has them: a host
   at a VPN's other end, behind a static route or on a DMZ is neither put in a table nor cut, so the rule
@@ -235,8 +241,8 @@ in the coprocessor first where os-xgs-npu is installed:
   ends, read once: 5,000 connections against 37,000 states were matched in 0.04 seconds on the
   workstation the checks ran on, where matching every pair took 15.6. It runs beside the capture, one run
   at a time, at most 5,000 connections a run and 20,000 waiting; it stops its kills at 90 s and gives back
-  the connections it did not reach, and one stopped at 120 s has its connections queued again - two runs
-  each, then they are left and said. A connection whose application is no longer blocked is dropped from
+  the connections it did not reach - all of them where pf's states could not be read - and one stopped at
+  120 s has its connections queued again - two runs each, then they are left and said. A connection whose application is no longer blocked is dropped from
   the queue, and `cut.py` leaves one whose application is not blocked when its run begins. What it could
   not do is the page's last error. A guess, a connection whose beginning was not seen, and one to the
   firewall, a host of its internal networks or an address not on the internet are never cut;
@@ -275,13 +281,13 @@ in the coprocessor first where os-xgs-npu is installed:
   Firewall, an interface or gateway event - unless OPNsense's own keep-counters option is on: the page says
   "since the rules were last loaded".
 
-An allowed connection is not held: it goes into hardware on os-xgs-npu's own schedule, as before. Phase
-0's lab found the host had seen enough of every connection it tried before that - 8 packets at most were
+An allowed connection is not held: it goes into hardware on os-xgs-npu's own schedule, as before. The first lab
+found the host had seen enough of every connection it tried before that - 8 packets at most were
 needed, at a round trip of 50 ms too - so nothing waits for its classification.
 
 ## How a rule of the Rules tab acts
 
-The design is the plan's (top-01) with phase 0's settled points 8 and 9: OPNsense's own rule has no field
+OPNsense's own rule has no field
 for an application, and no plugin can give it one - a field added to its model is gone at the next update -
 so the rules are a grid on the plugin's page, and each becomes a pf table, a pf rule, a cut and a Suricata
 rule:
@@ -333,15 +339,19 @@ rule:
   (`templates/OPNsense/AppControl/appcontrol.rules`, with Jinja2, as configd renders OPNsense's own -
   but not by configd, which holds neither the names nor the addresses) into
   `/usr/local/etc/suricata/rules/appcontrol.rules`, the directory whose files the Intrusion Detection's
-  `installRules.py` installs beside its own user rules (phase 0's L8: a file there, then `configctl ids
+  `installRules.py` installs beside its own user rules (a file there, then `configctl ids
   reload` - installed, alerting on a test name three times, gone once removed). When the file changes,
-  Apply runs `ids reload`. The classifier keeps it current while a rule is switched on: as it starts - at
-  boot among them - it writes it as the settings say, as it reads its own, the names of the nDPI it has just
-  read among them; then every five minutes it resolves the rules last applied again - an alias whose table
-  changed, a hostname or a MAC seen at another address, a new delegated prefix, an interface - and the file
-  is written, and `ids reload` run, only when that changed it - or when such a reload failed before, configd
-  busy; a rule saved and not applied does not come in that way. One writer at a time, each through a file of
-  its own beside the target. Each rule switched on gives:
+  Apply runs `ids reload`, and says what that could not do. The classifier keeps it current while a rule is
+  switched on: as it starts - at boot among them - it writes it as the settings say, as it reads its own, the
+  names of the nDPI it has just read among them; then every five minutes it resolves the rules last applied
+  again - an alias whose table changed, a hostname or a MAC seen at another address, a new delegated prefix,
+  an interface - and the file is written, and `ids reload` run, only when that changed it; a rule saved and
+  not applied does not come in that way. A reload is due from the file's change until one was done, kept in
+  `suricata.json`: one that failed, configd busy, or that an Apply cut off before it never asked for, is asked
+  for again by the next Apply and by the classifier within five minutes, also once the last rule is switched
+  off; meanwhile the Rules tab says "not applied yet" beside a rule's Suricata rules. One writer at a time,
+  each through a file of its own beside the target, and one reload at a time, as two `installRules.py` at once
+  write the same files. Each rule switched on gives:
   - a line for each name the installed nDPI knows its application by - its host table, `ndpiReader
     --protos-dump 1`, read with its catalogue - in each of the four places a device writes one: the server
     name of TLS (`tls.sni`) and of QUIC (`quic.sni`), HTTP's Host (`http.host`) and the name a DNS question
@@ -354,7 +364,7 @@ rule:
     with its parser on in OPNsense's `suricata.yaml`: TLS, HTTP, DNS, QUIC, SSH, SMTP, IMAP, FTP, Telnet,
     DHCP, SNMP, NTP, TFTP, NFS, Kerberos, SMB, VNC, RDP, SIP, MQTT and Modbus;
   - `drop` for Block, which Suricata does in the Intrusion Detection's IPS mode and alerts on in its IDS
-    mode, `alert` for Alert, while the self-check has the blocks switched off too.
+    mode, and `alert` for Alert - the one and the other also while the self-check has the blocks switched off.
     The rule's source as the addresses it holds now, `!` before it inverted, and never the
     firewall itself: its own addresses, every one `ifconfig -a` lists, are taken out of every source - any is
     every address but them, an inverted source leaves them out with its own, one inside a source's network
@@ -380,11 +390,16 @@ rule:
     be read or holds no device's address now, when a line would pass Suricata's own limit of 8,192
     characters, or past 9,999 lines for one rule.
 
+  Where nDPI's list is not there or holds no name - `ndpiReader` that does not run after an update, say - it
+  says nothing of an application: the names of the last write, kept with it, stand in, so that no block of the
+  Rules tab ends in Suricata by it, and the lines still follow their rule and its source.
+
   Each file new to Suricata is tested by Suricata itself before it is installed, as suricata-update tests
   one: `suricata -T -S` with OPNsense's own `suricata.yaml`, so with its parsers on or off as there, in a
   folder of its own under `/var/db/os-appcontrol`. A line it refuses, named by its line in the file, is kept
   out, the rest tested again, and the Rules tab says how many of a rule's lines Suricata refused and what it
-  said; a test failing without naming a line leaves the file as it is and the tab says Suricata's last words;
+  said; a test that fails without naming a line keeps none of them out - the file is written with every line -
+  and the tab says Suricata's last words;
   with no `suricata.yaml` - the Intrusion Detection never set up - nothing is tested and the tab claims
   nothing. While a line is refused, every look tests again what it would write with it, so a parser switched
   on since takes it.
@@ -392,7 +407,7 @@ rule:
   Suricata sees a device's own address before NAT only, on an internal interface the Intrusion Detection
   reads; the Rules tab says whether it is on, in which mode, on which interfaces - and when none of them is
   internal - and whether Suricata runs. Its alerts are in Services: Intrusion Detection, under the plugin's
-  message. The 1,647 names of ndpi-6.0.d20260909,1 that phase 0's lab read on the second XGS 3300 all give
+  message. The 1,647 names of ndpi-6.0.d20260909,1 that the first lab read on the second XGS 3300 all give
   lines - 6,588, 368 characters at the longest - in a run here on that dump, not kept in the repository;
 - **what the tab says** - each rule's state against what the last Apply put in force, by a digest of what
   each rule applied puts in force, kept with the Suricata rules: in force; changed, not applied yet - pf, the
@@ -402,11 +417,12 @@ rule:
   apply, as the Intrusion Detection's page has it;
 - **the removal** - the rules file goes with the plugin, and `ids reload` follows, by `uninstall.sh` and by
   the package's removal alike - also when only its installed copy in `opnsense.rules/` is left, a reload
-  having failed before; classifying off takes it away at Apply.
+  having failed before; `uninstall.sh` asks once more where that copy is still there after it, and says so
+  where it stays; classifying off takes the file away at Apply.
 
 ## A rule's gateway by application
 
-The plan's fourth part, top-07, with os-useridentity's third: an application, or a category, sent by a
+With os-useridentity's part of the same kind: an application, or a category, sent by a
 gateway of its own - OPNsense's policy routing, a rule of Firewall: Rules with a Gateway. The plugin
 writes no such rule: its tables are aliases, and a rule names them like any other.
 
@@ -585,7 +601,7 @@ On 2026-11-17, from the branch of the first part, away from an appliance - the c
 3.14 and PHP 8.5:
 
 - **the classifier** - `tools/test-classify.py`, 157 checks:
-  - ndpiReader's CSV as phase 0's lab read it on an XGS 3300 with ndpi-6.0.d20260909,1
+  - ndpiReader's CSV as the first lab read it on an XGS 3300 with ndpi-6.0.d20260909,1
     (`tools/fixtures/lab-*.csv`, every address made a documentation one): the connections and names
     the lab counted - TLS.Wikipedia, TLS.Cloudflare and TLS.Mozilla 11 each and DNS 8, TLS.YouTube 12
     and TLS.Twitch 12, HTTP.Canonical 20, SMTP 5 - and a file of the header alone giving none;
@@ -654,6 +670,9 @@ On 2026-11-17, from the branch of the first part, away from an appliance - the c
   mounted at its start - once - and taken down at its stop, running or not, and by every removal, the
   classifier stopped and the aliases taken out before the files go, the tables of aliases gone taken out of pf,
   and nothing done by the old package in an upgrade;
+- **how a release is laid down** (2026-12-27) - `tools/test-copy-files.py`, 41 checks: each file whole, by a
+  rename, and none of them where the disk has no room for all; the release keys it holds and no other; and what
+  the package's removal takes of a release installed over it;
 - **the self-update** - `tools/test-self-update.py`, 45 checks, as os-blocklists has it;
 - **the strings** - `tools/check-strings.py`: each of the 156 strings the GUI shows is in `source.json`,
   nDPI's 93 category names among them through the page's map (`tools/gen-data-strings.py`); 38 had
@@ -1165,6 +1184,37 @@ Not run for the fourth part: a connection in hardware through the XGS 136 by a r
 second test address on the lab's link to the XGS 136; the install and removal on a plain OPNsense - its
 lab VM was not started; and the page in a browser (the pictures, taken with the others).
 
+Tested by the checks against stand-ins for OPNsense, pf and Suricata (2026-12-27), and most of it on two
+firewalls since (below): what an Apply says of a filter reload that did not load, of a reload of the Intrusion Detection that failed
+and of a call that failed itself (`tools/test-mvc.php`, `tools/test-page.js`, new: the page's whole script
+under node); a reload of the Intrusion Detection due until it was done, and one at a time
+(`tools/test-suricata.py`, `tools/test-classify.py`); the Suricata rules where nDPI's list is not there, or
+holds no name (`tools/test-suricata.py`); a setting another page saves while Apply writes the
+aliases (`tools/test-aliases.php`); the connections a cut gives back where pf's states could not be read
+(`tools/test-cut.py`); an application chosen that nDPI's list does not hold (`tools/test-model.php`, and
+OPNsense 26.7.11's own field classes); a blocked application's table left as it is after an error that ended the
+classifier, and a capture that waits to be started again while the clock is set back (`tools/test-classify.py`);
+and what an installation says of a filter reload that did not finish, and a removal of the rules it leaves in pf
+or in the Intrusion Detection (`tools/test-install.py`).
+
+On an XGS 3300 with OPNsense 26.7.11, on 2026-12-28, beside 1.0.3 and with the page's own buttons, one
+application blocked in Settings and one by a rule of the Rules tab: an Apply whose rules pf refused said so in red
+while the three rules of before stayed; three minutes after an error had ended the classifier the blocked
+application's table was as before, where 1.0.3 had emptied it; with nDPI's list away, and with an `ndpiReader` that
+answered nothing, the application stayed chosen and all 80 Suricata lines stayed through an Apply, where 1.0.3 lost
+both; a reload of the Intrusion Detection that failed was said, and done by itself within six minutes, nothing
+pressed; what another page saved while an Apply wrote the aliases was kept; and the removal while both refused named
+the three rules left in pf and the Suricata rules still installed, and exited 1. On an XGS 136 the same day: the
+refused rules, the classifier's error, the page, and what the block and the cut rely on in pf
+(`tests/behaviour/`). Not run on a firewall: pf's states that cannot be read; a clock set back while a capture
+waits; two reloads of the Intrusion Detection at once; configd coming back late.
+
+config.xml while OPNsense saves it - emptied first, written when the new text is built - in the checks, not on
+a firewall: `tools/test-config-read.py` asks each script that reads it with a save under way, with a file that
+stays without its end and with none; `tools/test-aliases.php` finds what names an alias in the configuration
+OPNsense holds, never in the file; and `tools/test-install.py` has both removals wait for a config.xml that has
+its end before they take a table for one whose alias is gone.
+
 ## Installation
 
 It is not in the OPNsense plugin repository, so there is no `pkg install os-appcontrol`. Its releases,
@@ -1179,21 +1229,23 @@ sh install/install.sh
 It checks the PHP with `php -l` and the Python with `py_compile` before anything is copied, installs
 the package `ndpi` when it is not there (it needs the package mirror), copies `src/` onto `/usr/local`,
 puts the page in the menu (`place-menu.sh`: XGS with os-xgs-npu, Firewall without), writes the aliases,
-reloads the filter and cron, writes the Suricata rules of the Rules tab (`ids reload` when they changed),
-starts the classifier, and records the commit for the self-update. Safe to run again: the settings in
-config.xml are kept.
+reloads the filter and cron - a filter reload that did not finish is said - writes the Suricata rules of the
+Rules tab (`ids reload` when they changed, or when one is still due), starts the classifier, and records the
+commit for the self-update. Safe to run again: the settings in config.xml are kept, and where the disk has no
+room for the new files, the ones before stay as they were.
 
 `sh install/uninstall.sh` stops the classifier, takes the plugin's aliases out of Firewall: Aliases
 (switched off instead where a rule or a setting still names one) - and with them its block rules -
 hands back from hardware what a cut dropped there, takes its Suricata rules out of the Intrusion
 Detection's (`ids reload`), takes down the tmpfs of its window files, removes its files and its state,
 takes the tables of the aliases gone out of pf, and removes the package `ndpi` only when `install.sh`
-installed it and no other package needs it. The settings - the rules of the Rules tab among them - stay
-in config.xml.
+installed it and no other package needs it. Where the filter reload does not load, or the Intrusion
+Detection's does not finish, its rules stay in pf, or its Suricata rules there, until one does: it says which,
+and exits 1. The settings - the rules of the Rules tab among them - stay in config.xml.
 
 **From a package**, attached to each release: `tools/make-package.sh` builds it on a firewall, and
 `release.yml` in a FreeBSD virtual machine for each release, as os-blocklists does. The package depends on
-`ndpi`.
+`ndpi`. Its installation and its removal say what the scripts above say of a reload that did not load.
 
 ## Updates
 
@@ -1237,9 +1289,11 @@ update, the firewall short of memory or room - is no failure: every part stays a
 a line in the system log says so, and the next hour looks again. What still fails after three hours of that,
 with the library still left out, has failed.
 
-The self-checks of all the plugins installed look one after another, never all at once. The record of the
-last one is `/var/db/os-appcontrol/selfcheck.json`. It cannot see what no file and no command shows: how OPNsense
-behaves with real traffic.
+The self-checks of all the plugins installed look one after another, so that they do not load the firewall
+together; one that has waited half an hour for its turn looks all the same. The record of the
+last one is `/var/db/os-appcontrol/selfcheck.json`. It cannot see what no file and no command shows - how OPNsense
+behaves with real traffic - which os-xgs-npu's behaviour tests look at on a lab appliance before a release
+reaches anyone.
 
 <!-- selfcheck: end -->
 

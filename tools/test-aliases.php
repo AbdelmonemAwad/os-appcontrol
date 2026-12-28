@@ -13,8 +13,8 @@
  *
  * The aliases behind the tables (library OPNsense\AppControl\Aliases, and scripts/appcontrol/aliases.php
  * that runs it), with stand-ins for what they reach of OPNsense: the Alias model - its aliases, Add(),
- * del(), getByName(), setNodes(), performValidation(), serializeToConfig() - and Config's save(), as
- * the lab's L9 used them on an XGS 3300 to make an External alias with Expire.
+ * del(), getByName(), setNodes(), performValidation(), serializeToConfig() - and Config's lock() and
+ * save(), as the lab's L9 used them on an XGS 3300 to make an External alias with Expire.
  *
  * The stand-in's performValidation() validates what is written, as OPNsense 26.7's Alias model does
  * the fields this plugin writes - its Alias.xml, AliasNameField.php and DescriptionField.php: a name
@@ -29,8 +29,9 @@
  * and names that meet among them - taken by that validation, and a name it refuses refused; its Expire
  * refreshed when the setting changes, and nothing written when nothing changed; on removal, every alias
  * of the plugin's taken out - switched off instead when a rule or a setting still names it - and none
- * of the owner's touched, whatever its name; aliases.php saving only after a clean validation, and
- * touching nothing when the names cannot be read or the model refuses one.
+ * of the owner's touched, whatever its name; aliases.php saving only after a clean validation, touching
+ * nothing when the names cannot be read or the model refuses one, and holding the configuration from
+ * before it reads the aliases until it has saved, so that a change another page saves meanwhile is kept.
  *
  *   php tools/test-aliases.php
  */
@@ -408,18 +409,24 @@ namespace OPNsense\Firewall {
         public function Add() { $u = "u" . (count($this->nodes) + 100); return $this->nodes[$u] = new AliasNode(); }
         public function del($u) { unset($this->nodes[$u]); } }
     class Alias { public $aliases;
-        public function __construct() { $l = new AliasList(); $s = json_decode((string)@file_get_contents(getenv("STATE")), true);
+        public function __construct() { \step("read"); $l = new AliasList();
+            $s = json_decode((string)@file_get_contents(getenv("STATE")), true);
             foreach (($s["aliases"] ?? []) as $u => $f) { $l->nodes[$u] = new AliasNode($f); } $this->aliases = (object)["alias" => $l]; }
         public function getByName($n) { foreach ($this->aliases->alias->nodes as $x) { if ($x->name === $n) { return $x; } } return null; }
         public function performValidation() { $n = []; foreach ($this->aliases->alias->nodes as $u => $x) { $n[$u] = $x->fields; }
             $o = []; foreach (\standin_alias_messages($n) as $m) { $o[] = new \OPNsense\Base\Messages\Message($m[1], $m[0]); } return $o; }
-        public function serializeToConfig() { $s = json_decode((string)@file_get_contents(getenv("STATE")), true) ?: [];
+        public function serializeToConfig() { \step("written");
+            $s = json_decode((string)@file_get_contents(getenv("STATE")), true) ?: [];
             $s["aliases"] = []; foreach ($this->aliases->alias->nodes as $u => $n) { $s["aliases"][$u] = $n->fields; }
             $s["serialized"] = ($s["serialized"] ?? 0) + 1; file_put_contents(getenv("STATE"), json_encode($s)); } } }
 namespace OPNsense\Core { class Config { public static function getInstance() { return new self(); }
-    public function save() { $s = json_decode((string)file_get_contents(getenv("STATE")), true);
+    public function lock() { \step("locked"); return $this; }
+    public function __toString() { $f = getenv("CONFIG_TEXT"); return $f ? (string)file_get_contents($f) : "<opnsense/>"; }
+    public function save() { \step("saved"); $s = json_decode((string)file_get_contents(getenv("STATE")), true);
         $s["saved"] = ($s["saved"] ?? 0) + 1; file_put_contents(getenv("STATE"), json_encode($s)); } } }
-namespace { require "' . $root . '/src/opnsense/mvc/app/library/OPNsense/AppControl/Aliases.php"; require "' . $tmp . '/validation.php"; }
+namespace { function step($what) { file_put_contents(getenv("STATE") . ".steps", $what . " ", FILE_APPEND); }
+    require "' . $root . '/src/opnsense/mvc/app/library/OPNsense/AppControl/Aliases.php";
+    require "' . $tmp . '/validation.php"; }
 ');
     copy($root . '/src/opnsense/scripts/appcontrol/aliases.php', $tmp . '/aliases.php');
     file_put_contents($tmp . '/apps.py', "#!/bin/sh\necho '{\"installed\": true}'\n");
@@ -443,6 +450,14 @@ namespace { require "' . $root . '/src/opnsense/mvc/app/library/OPNsense/AppCont
     [$out, $saved] = run_script($tmp, $state, ['NAMES' => $names]);
     check(($out['status'] ?? '') === 'ok' && count($out['changes'] ?? []) === 2 && ($saved['saved'] ?? 0) === 1 &&
         count($saved['aliases'] ?? []) === 2, 'aliases.php: the tables wanted made, the configuration saved once');
+    /* what OPNsense's Config does: lock() waits for another's save and reads the file again, save() lets it go */
+    $steps = function () use ($state) {
+        $done = trim((string)@file_get_contents($state . '.steps'));
+        @unlink($state . '.steps');
+        return $done;
+    };
+    check($steps() === 'locked read written saved', 'aliases.php: the configuration locked before the aliases are ' .
+        'read, and until they are saved - a change another page saves meanwhile is not written over');
     [$out, $saved] = run_script($tmp, $state, ['NAMES' => $names]);
     check(($out['status'] ?? '') === 'ok' && ($out['changes'] ?? null) === [] && ($saved['saved'] ?? 0) === 1,
         'aliases.php again, nothing changed: nothing saved');
@@ -459,9 +474,22 @@ namespace { require "' . $root . '/src/opnsense/mvc/app/library/OPNsense/AppCont
     [$out, $saved] = run_script($tmp, $state, ['NAMES' => $names, 'STATUS' => '1']);
     check(($out['status'] ?? '') === 'failed' && empty($saved['saved']) && count($saved['aliases']) === 2,
         'aliases.php, tables.py printing names but failing: said, no alias touched');
+    $steps();
     [$out, $saved] = run_script($tmp, $state, [], '--remove');
-    check(($out['status'] ?? '') === 'ok' && ($saved['aliases'] ?? null) === [] && ($saved['saved'] ?? 0) === 1,
-        'aliases.php --remove: every alias of the plugin\'s taken out, without asking for the names');
+    check(($out['status'] ?? '') === 'ok' && ($saved['aliases'] ?? null) === [] && ($saved['saved'] ?? 0) === 1 &&
+        $steps() === 'locked read written saved',
+        'aliases.php --remove: every alias of the plugin\'s taken out, without asking for the names, the ' .
+        'configuration locked too');
+    /* the text of the configuration as OPNsense holds it; config.xml itself is not there to be read */
+    $one = array_key_first($want);
+    file_put_contents($tmp . '/config-text.xml', '<opnsense><filter><rule><destination><network>' . $one .
+        '</network></destination></rule></filter><OPNsense><Firewall><Alias><aliases><alias uuid="u1"><name>' . $one .
+        '</name></alias></aliases></Alias></Firewall></OPNsense></opnsense>');
+    file_put_contents($state, json_encode(['aliases' => ['u1' => ['name' => $one, 'enabled' => '1', 'type' => 'external',
+        'description' => $want[$one]['description']]]]));
+    [$out, $saved] = run_script($tmp, $state, ['CONFIG_TEXT' => $tmp . '/config-text.xml'], '--remove');
+    check(($out['status'] ?? '') === 'ok' && ($saved['aliases']['u1']['enabled'] ?? '') === '0',
+        'aliases.php --remove, a rule naming one: switched off, the rule found in the configuration OPNsense holds');
 
     foreach (glob($tmp . '/script/*') as $f) {
         unlink($f);

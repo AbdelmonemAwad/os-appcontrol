@@ -17,10 +17,17 @@
  *
  * What is checked: the status script's answer passed on, and one that cannot be read said; the
  * Applications and Unknown grids' rows; and Apply - the aliases, then the filter, cron, the tables of
- * aliases gone, the Suricata rules of the Rules tab - and ids reload when they changed - and the
- * classifier, in that order; the classifier stopped when classifying is off; nothing after the aliases
- * when they could not be written, but the classifier stopped and the Suricata rules taken away all the
- * same when classifying is off; nothing at all for a GET. And the Rules tab (Api/SettingsController, with
+ * aliases gone, the Suricata rules of the Rules tab - and the Intrusion Detection's reload when they
+ * changed, or when it has not taken an earlier change yet - and the classifier, in that order; the
+ * classifier stopped when classifying is off; nothing after the aliases when they could not be written,
+ * but the classifier stopped and the Suricata rules taken away all the same when classifying is off;
+ * nothing at all for a GET. A filter reload that ended with an error or gave no answer, one whose rules
+ * pf refused - configd's answer is "OK" then too, and OPNsense's filter.inc leaves what pf said in
+ * /tmp/rules.debug.error - and a reload of the Intrusion Detection that failed are each said among the errors,
+ * with every other step done all the same; an older refusal, what OPNsense says of an alias of ports by URL in
+ * /tmp/rules.error, and a reload still under way after the two minutes configd's answer is waited for, are not.
+ * For that the controller is run from a copy in which the file is in a folder of the test's. And the Rules tab
+ * (Api/SettingsController, with
  * stand-ins for ApiMutableModelControllerBase, config.xml and the Alias model): its grid's rows with what
  * each rule does now, its action and source as stored; each of its calls on the model's rules.rule; and
  * the source selector's networks and aliases.
@@ -86,7 +93,8 @@ namespace OPNsense\Core {
         public function configdRun($event, $detach = false)
         {
             self::$asked[] = $event;
-            return self::$answers[$event] ?? null;
+            $answer = self::$answers[$event] ?? null;
+            return $answer instanceof \Closure ? $answer() : $answer;
         }
 
         public function configdpRun($event, $params = [], $detach = false)
@@ -161,6 +169,14 @@ namespace OPNsense\Firewall {
     }
 }
 
+namespace OPNsense\AppControl\Api {
+    /* PHP's clock, moved on by a command that takes its time: \Clock::$passed seconds */
+    function hrtime($as_number = false)
+    {
+        return \hrtime($as_number) + (int)(\Clock::$passed * 1e9);
+    }
+}
+
 namespace OPNsense\AppControl {
     class AppControl
     {
@@ -175,6 +191,11 @@ namespace OPNsense\AppControl {
 }
 
 namespace {
+    class Clock
+    {
+        public static $passed = 0;
+    }
+
     if (!function_exists('gettext')) {
         function gettext($text)
         {
@@ -182,7 +203,13 @@ namespace {
         }
     }
 
-    require dirname(__DIR__) . '/src/opnsense/mvc/app/controllers/OPNsense/AppControl/Api/ServiceController.php';
+    /* the controller, its file of the filter's in a folder of the test's */
+    $tmp = sys_get_temp_dir() . '/appcontrol-mvc-' . getmypid();
+    mkdir($tmp, 0700, true);
+    $source = file_get_contents(dirname(__DIR__) .
+        '/src/opnsense/mvc/app/controllers/OPNsense/AppControl/Api/ServiceController.php');
+    file_put_contents($tmp . '/controller.php', str_replace("'/tmp/rules.", "'" . $tmp . '/rules.', $source, $moved));
+    require $tmp . '/controller.php';
     require dirname(__DIR__) . '/src/opnsense/mvc/app/controllers/OPNsense/AppControl/Api/SettingsController.php';
     require dirname(__DIR__) . '/src/opnsense/mvc/app/library/OPNsense/AppControl/Rules.php';
 
@@ -287,11 +314,13 @@ namespace {
         'the rules with a gateway, no answer: no rows, and said');
 
     /* Apply */
+    check($moved === 1, 'the controller names the file of a refusal of the filter\'s rules once');
     $controller = new ServiceController();
     $controller->request->post = false;
     Backend::$asked = [];
     check($controller->reconfigureAction() === ['status' => 'failed'] && Backend::$asked === [], 'Apply by GET: refused, nothing asked');
     Backend::$answers = ['appcontrol apply' => json_encode(['status' => 'ok', 'changes' => ['appcontrol_cat_Web: added']]),
+        'filter reload skip_alias' => 'OK',
         'appcontrol flush' => json_encode(['killed' => ['appcontrol_cat_Gone'], 'errors' => []]),
         'appcontrol suricata' => json_encode(['status' => 'ok', 'changed' => false, 'lines' => 37, 'errors' => []]),
         'appcontrol release' => json_encode(['released' => 2, 'kept' => 1, 'errors' => []])];
@@ -303,8 +332,9 @@ namespace {
         'its block rules, cron, the tables of aliases gone, the Suricata rules of the Rules tab - unchanged, so no reload of the ' .
         'Intrusion Detection - the classifier\'s settings read again (not a restart, which forgets what it remembers), then ' .
         'what was dropped in hardware for an application no longer blocked handed back');
-    check(($result['status'] ?? '') === 'ok' && $result['classify'] === true && $result['changes'] === ['appcontrol_cat_Web: added'],
-        'Apply: what changed passed on to the page');
+    check(($result['status'] ?? '') === 'ok' && $result['classify'] === true && !isset($result['errors']) &&
+        $result['changes'] === ['appcontrol_cat_Web: added'],
+        'Apply: what changed passed on to the page, no error said');
     check(($result['gone_tables']['killed'] ?? null) === ['appcontrol_cat_Gone'],
         'Apply: the tables of aliases gone, taken out of pf, passed on to the page');
     check(($result['released']['released'] ?? null) === 2, 'Apply: how many were handed back from hardware, passed on to the page');
@@ -312,8 +342,103 @@ namespace {
     Backend::$answers['appcontrol suricata'] = json_encode(['status' => 'ok', 'changed' => true, 'lines' => 38]);
     Backend::$asked = [];
     (new ServiceController())->reconfigureAction();
-    check(array_slice(Backend::$asked, 4, 2) === ['appcontrol suricata', 'ids reload'],
+    check(array_slice(Backend::$asked, 4, 2) === ['appcontrol suricata', 'appcontrol idsreload'],
         'Apply, the Suricata rules changed: the Intrusion Detection\'s rules installed again and Suricata told (ids reload)');
+
+    /* what became of that reload: one that failed said, one still under way after configd's two minutes not */
+    $changed = ['status' => 'ok', 'changed' => true, 'lines' => 38, 'reload_due' => true,
+        'errors' => ['the rules: why']];
+    $due = ['status' => 'ok', 'changed' => false, 'lines' => 38, 'reload_due' => true, 'errors' => []];
+    $told = function ($written, $answer, $seconds = 0) {
+        Backend::$answers['appcontrol suricata'] = json_encode($written);
+        Backend::$answers['appcontrol idsreload'] = function () use ($answer, $seconds) {
+            Clock::$passed += $seconds;
+            return $answer;
+        };
+        Backend::$asked = [];
+        $result = (new ServiceController())->reconfigureAction();
+        return [$result['suricata']['errors'] ?? null, in_array('appcontrol idsreload', Backend::$asked, true),
+            array_slice(Backend::$asked, -2)];
+    };
+    $after = ['appcontrol reload', 'appcontrol release'];
+    $error = 'configctl ids reload: Error (1)';
+    $failed_reload = json_encode(['status' => 'ok', 'errors' => [$error], 'reload_due' => true]);
+    check($told($changed, $failed_reload) === [['the rules: why', $error], true, $after],
+        'Apply, the Intrusion Detection\'s reload failed: said beside what the rules\' own answer said, the ' .
+        'classifier\'s settings read again all the same');
+    $done = json_encode(['status' => 'ok', 'errors' => [], 'reload_due' => false, 'reload' => 'ok']);
+    check($told($due, $done) === [[], true, $after],
+        'Apply, the Suricata rules as they were but not taken by the Intrusion Detection yet: its reload asked for ' .
+        'again');
+    check($told(['reload_due' => false] + $due, $done) === [[], false, $after],
+        'Apply, nothing changed and nothing due: no reload of the Intrusion Detection');
+    check($told($due, '', 5) === [['No answer could be read.'], true, $after],
+        'Apply, no answer of that reload within seconds, configd away: said');
+    check($told($due, '', 120) === [[], true, $after],
+        'Apply, that reload still under way as configd\'s two minutes were over: no error');
+    unset(Backend::$answers['appcontrol idsreload']);
+
+    /* what became of the filter's reload: a file written so many seconds ago, or away */
+    $written = function ($name, $ago, $text = '') use ($tmp) {
+        if ($ago === null) {
+            @unlink($tmp . '/' . $name);
+        } else {
+            file_put_contents($tmp . '/' . $name, $text);
+            touch($tmp . '/' . $name, time() - $ago);
+        }
+        clearstatcache();
+    };
+    /* OPNsense's filter reload: the rules given to pf, which takes them, or says why not */
+    $reload = function ($refused = '') use ($written) {
+        $written('rules.debug.error', $refused === '' ? null : 0, $refused);
+        if ($refused !== '') {
+            $written('rules.error', 0, 'There were error(s) loading the rules: ' . $refused);
+        }
+        return 'OK';
+    };
+    Backend::$answers['appcontrol suricata'] = '{"status": "ok", "changed": false, "lines": 37, "errors": []}';
+    $steps = ['appcontrol apply', 'filter reload skip_alias', 'cron restart', 'appcontrol flush', 'appcontrol suricata',
+        'appcontrol reload', 'appcontrol release'];
+    $why = "/tmp/rules.debug:40: syntax error\npfctl: Syntax error in config file: pf rules not loaded\n";
+    $filter = function ($answer, $what, $status, $errors, $refusal = null) use ($written, $steps, $why) {
+        $written('rules.debug.error', $refusal, $why);
+        $written('rules.error', $refusal, $why);
+        Backend::$answers['filter reload skip_alias'] = $answer;
+        Backend::$asked = [];
+        $result = (new ServiceController())->reconfigureAction();
+        $got = [$result['status'] ?? null, $result['errors'] ?? null];
+        check($got === [$status, $errors] && Backend::$asked === $steps &&
+            $result['changes'] === ['appcontrol_cat_Web: added'] && $result['classify'] === true,
+            "Apply, $what, every other step done: " . json_encode($got));
+    };
+    $said = 'Filter reload did not finish.';
+    $filter('Error (1)', 'the filter\'s reload failed: said, with its answer', 'failed', [$said . ' Error (1)']);
+    $filter('', 'no answer of the filter\'s reload, configd away or its two minutes over: said', 'failed', [$said]);
+    $filter(fn() => $reload($why), 'the rules refused by pf, "OK" all the same: said', 'failed',
+        [$said . ' (last rule set refused by pf)']);
+    $filter(fn() => $reload($why), 'the rules refused once more: said', 'failed',
+        [$said . ' (last rule set refused by pf)'], 190);
+    $filter(fn() => $reload(), 'rules refused once, these taken: nothing said', 'ok', null, 190);
+    $filter('OK', 'the firewall disabled since a refusal, no rules written: nothing said', 'ok', null, 190);
+    $filter('OK', 'no such file at all: nothing said', 'ok', null);
+    $filter(function () use ($written, $reload) {
+        $written('rules.error', 0, 'URL port aliases types not supported [ports_by_url]');
+        return $reload();
+    }, 'what OPNsense says of an alias of ports by URL, these rules taken: nothing said', 'ok', null);
+    $filter(function () use ($written, $reload) {
+        $reload();
+        $written('rules.debug.error', 0);
+        return 'OK';
+    }, 'another reload just begun, pf still reading its rules: nothing said', 'ok', null);
+    $written('rules.debug.error', null);
+    $kept = Backend::$answers['appcontrol apply'];
+    Backend::$answers['appcontrol apply'] = '{"status": "ok", "changes": [], "errors": ["a name left out"]}';
+    Backend::$answers['filter reload skip_alias'] = 'Error (1)';
+    check((new ServiceController())->reconfigureAction()['errors'] === ['a name left out', $said . ' Error (1)'],
+        'Apply, the filter\'s reload failed and the aliases said something: both said');
+    Backend::$answers['appcontrol apply'] = $kept;
+    Backend::$answers['filter reload skip_alias'] = 'OK';
+
     Backend::$answers['appcontrol suricata'] = 'not json';
     $result = (new ServiceController())->reconfigureAction();
     check($result['suricata'] === ['status' => 'failed', 'changed' => false, 'errors' => ['No answer could be read.']],
@@ -322,7 +447,8 @@ namespace {
     Backend::$answers['appcontrol suricata'] = json_encode(['status' => 'ok', 'changed' => true, 'lines' => 0]);
     Backend::$asked = [];
     (new ServiceController())->reconfigureAction();
-    check(array_slice(Backend::$asked, -4) === ['appcontrol suricata', 'ids reload', 'appcontrol stop', 'appcontrol release'],
+    check(array_slice(Backend::$asked, -4) === ['appcontrol suricata', 'appcontrol idsreload', 'appcontrol stop',
+        'appcontrol release'],
         'Apply, classifying off: the Suricata rules taken away, the classifier stopped, then everything dropped in hardware ' .
         'handed back - no alias, nothing blocked');
     AppControl::$classify = '1';
@@ -341,7 +467,7 @@ namespace {
         'appcontrol suricata' => json_encode(['status' => 'ok', 'changed' => true])];
     Backend::$asked = [];
     $result = (new ServiceController())->reconfigureAction();
-    check(Backend::$asked === ['appcontrol apply', 'appcontrol stop', 'appcontrol suricata', 'ids reload'] &&
+    check(Backend::$asked === ['appcontrol apply', 'appcontrol stop', 'appcontrol suricata', 'appcontrol idsreload'] &&
         $result['errors'] === ['refused'] && $result['classify'] === false, 'Apply, classifying off, the aliases not written: ' .
         'the classifier stopped and the Suricata rules taken away all the same, the reason passed on');
     Backend::$answers = [];
@@ -349,6 +475,25 @@ namespace {
     $result = (new ServiceController())->reconfigureAction();
     check(Backend::$asked === ['appcontrol apply', 'appcontrol stop', 'appcontrol suricata'] && $result['status'] === 'failed',
         'Apply, classifying off, no answer: failed, the classifier stopped all the same');
+
+    /* what the page asks of configd, and the installer: each an action the plugin brings */
+    $actions = [];
+    preg_match_all('/^\[(\w+)\]\n((?:\w+:.*\n)+)/m', file_get_contents(dirname(__DIR__) .
+        '/src/opnsense/service/conf/actions.d/actions_appcontrol.conf'), $sections, PREG_SET_ORDER);
+    foreach ($sections as [, $name, $lines]) {
+        $actions[$name] = $lines;
+    }
+    $asks = [];
+    foreach ([$source, file_get_contents(dirname(__DIR__) . '/install/install.sh')] as $text) {
+        preg_match_all('/(?:configdp?Run\(.*?\'|configctl (?:-w 60 )?)appcontrol (\w+)/', $text, $found);
+        $asks = array_merge($asks, $found[1]);
+    }
+    $asks = array_unique($asks);
+    check(count($asks) >= 8 && array_diff($asks, array_keys($actions)) === [] &&
+        preg_match('~^command:/\S+/suricata_rules\.py reload$~m', $actions['idsreload'] ?? '') === 1 &&
+        strpos($actions['idsreload'], "\ntype:script_output\n") !== false,
+        'each action asked of configd is one the plugin brings: ' .
+        implode(', ', array_diff($asks, array_keys($actions)) ?: $asks));
 
     /* the Rules tab: what each rule does now */
     Backend::$answers = ['appcontrol rules' => json_encode(['rules' => ['u1' => ['state' => 'active']], 'ids' => ['enabled' => true]])];
@@ -379,15 +524,21 @@ namespace {
         'app', 'description']], 'the Rules grid: the model\'s rules.rule, its columns');
     check(array_map(function ($r) {
         return [$r['uuid'], $r['action_key'], $r['source_key'], $r['state'], $r['cut'], $r['suricata_lines'], $r['suricata_reason'],
-            $r['suricata_refused'], $r['suricata_refused_by'], $r['blocks_off']];
-    }, $grid['rows']) === [['u1', 'block', 'opt2', 'active', 4, 36, '', 2, 'E: detect-parse: why', false],
-        ['u2', 'alert', 'any', 'pending', 0, 0, 'no_match', 0, '', false]],
+            $r['suricata_refused'], $r['suricata_refused_by'], $r['blocks_off'], $r['suricata_due']];
+    }, $grid['rows']) === [['u1', 'block', 'opt2', 'active', 4, 36, '', 2, 'E: detect-parse: why', false, false],
+        ['u2', 'alert', 'any', 'pending', 0, 0, 'no_match', 0, '', false, false]],
         'the Rules grid: each rule\'s action and source as stored, its state, the connections cut for it, its Suricata lines or ' .
         'why none, and those Suricata\'s own test refused, with what it said');
     Backend::$answers = ['appcontrol rules' => json_encode(['off' => true, 'rules' => ['u1' => ['state' => 'active']]])];
     $grid = (new SettingsController())->searchRuleAction();
     check([$grid['rows'][0]['state'], $grid['rows'][0]['blocks_off']] === ['active', true],
         'the Rules grid: a row says that the self-check has the blocks switched off');
+    $due = ['rules' => ['u1' => ['state' => 'active', 'suricata' => ['lines' => 36]]],
+        'suricata' => ['lines' => 36, 'due' => true]];
+    Backend::$answers = ['appcontrol rules' => json_encode($due)];
+    $grid = (new SettingsController())->searchRuleAction();
+    check($grid['rows'][0]['suricata_lines'] === 36 && $grid['rows'][0]['suricata_due'] === true,
+        'the Rules grid: a row says that the Intrusion Detection has not taken its Suricata lines yet');
     Backend::$answers = [];
     $grid = (new SettingsController())->searchRuleAction();
     check($grid['rows'][0]['state'] === '' && $grid['rows'][0]['cut'] === 0 && $grid['rows'][0]['suricata_reason'] === '',
@@ -420,6 +571,8 @@ namespace {
     ], 'the source selector: an address by hand; any and each interface\'s network, by its description; the aliases of ' .
         'addresses - not those of ports, OPNsense\'s internal ones, nor this plugin\'s tables of servers; not the firewall itself');
 
+    array_map('unlink', glob($tmp . '/*'));
+    rmdir($tmp);
     echo $failed ? "$failed of $checks checks failed\n" : "$checks checks passed\n";
     exit($failed ? 1 : 0);
 }

@@ -53,8 +53,14 @@ if (!$remove) {
     $ttl = (int)($names['ttl'] ?? 3600);
 }
 
+/* config.xml kept from now until it is saved, as OPNsense's own pages keep it: a change another page saves
+   meanwhile waits, and is not written over with what was read before it */
+Config::getInstance()->lock();
 $model = new Alias();
-$done = Aliases::reconcile($model, (string)@file_get_contents('/conf/config.xml'), $wanted, $ttl);
+/* the text of the configuration the model was read from, for what else names an alias. OPNsense has it whole:
+   its reader waits for a save under way. Read from the file here, a save under way would give an empty text,
+   in which no rule of the owner's names an alias: it would be removed, not switched off */
+$done = Aliases::reconcile($model, (string)Config::getInstance(), $wanted, $ttl);
 $changes = $done['changes'];
 
 $messages = [];

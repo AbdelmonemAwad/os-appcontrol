@@ -218,7 +218,8 @@
             const $cards = $('#ac-cards').empty();
             /* the empty lines follow the status: none is left from an earlier one that could be read */
             $('#ac-apps-empty, #ac-categories-empty, #ac-unknown-empty').hide();
-            if (!data || data.error && !data.totals) {
+            /* a request that failed gives an empty object */
+            if (!data || !data.totals) {
                 $cards.append(card('bad', 'fa-shapes', "{{ lang._('Application Control') }}", "{{ lang._('Status could not be read.') }}", ''));
                 return;
             }
@@ -443,7 +444,8 @@
          * The Rules tab: each rule - its action, its source, an interface's network by the interface's name - and
          * what it does now, against what the last Apply put in force: acting, changed and not applied yet,
          * switched off, acting on no device as its source cannot be read or holds none; the connections cut for
-         * it; its Suricata lines, or why it has none. While the self-check has the blocks switched off, a Block rule
+         * it; its Suricata lines - not applied yet while the Intrusion Detection has not taken them - or why it
+         * has none. While the self-check has the blocks switched off, a Block rule
          * says that instead of its state. Under it, the Intrusion Detection's state, which decides what a Suricata
          * rule does, and the rules deleted that act until Apply.
          */
@@ -509,13 +511,16 @@
                             parts.push(count(row.cut) + ' ' + "{{ lang._('connections cut') }}");
                         }
                         if (row.suricata_lines > 0) {
-                            parts.push(count(row.suricata_lines) + ' ' + "{{ lang._('Suricata rules') }}");
+                            parts.push(count(row.suricata_lines) + ' ' + "{{ lang._('Suricata rules') }}" +
+                                (row.suricata_due ? ' (' + rule_states.pending + ')' : ''));
                         } else if (suricata_reasons[row.suricata_reason]) {
                             parts.push(suricata_reasons[row.suricata_reason]);
                         }
                         if (row.suricata_refused > 0) {
-                            /* the lines Suricata's own test refused, kept out of the file; what it said, on hover */
-                            parts.push('<span class="text-warning" title="' + esc(row.suricata_refused_by) + '">' +
+                            /* the lines Suricata's own test refused, kept out of the file; what it said, on hover: it
+                               names a protocol in double quotes, which would end the title there */
+                            parts.push('<span class="text-warning" title="' +
+                                esc(plain(row.suricata_refused_by)).replace(/"/g, '&quot;') + '">' +
                                 count(row.suricata_refused) + ' ' + "{{ lang._('refused by Suricata') }}" + '</span>');
                         }
                         return parts.join(' · ');
@@ -716,7 +721,8 @@
 
         /* Apply's answer, one line: what changed, what failed, what was handed back from hardware and what the
            hand-back could not do - kept for the next Apply - and the Suricata rules written or taken away; with none
-           of these, idle: the Settings tab's says no alias changed, the Rules tab's that its rules were applied */
+           of these, idle: the Settings tab's says no alias changed, the Rules tab's that its rules were applied. A
+           call that failed says nothing of itself: that nothing was applied is said for it */
         function show_result(target, data, idle) {
             const lines = (data && data.changes ? data.changes : []).concat(data && data.errors ? data.errors : []);
             const released = data && data.released ? data.released.released : null;
@@ -733,9 +739,10 @@
                 lines.push(suricata.lines > 0 ? count(suricata.lines) + ' ' + "{{ lang._('Suricata rules written for the Rules tab') }}"
                     : "{{ lang._('The Suricata rules of the Rules tab taken away.') }}");
             }
-            $(target).attr('class', data && data.status === 'ok' ? (late.length || not_written.length ? 'alert alert-warning' : 'text-muted')
+            const ok = !!data && data.status === 'ok';
+            $(target).attr('class', ok ? (late.length || not_written.length ? 'alert alert-warning' : 'text-muted')
                 : 'alert alert-danger')
-                .text(plain(lines.length ? lines.join(' · ') : idle)).show();
+                .text(plain(lines.length ? lines.join(' · ') : (ok ? idle : "{{ lang._('The settings could not be applied.') }}"))).show();
             refresh();
             $('#grid-apps').bootgrid('reload');
             $('#grid-categories').bootgrid('reload');
