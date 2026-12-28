@@ -20,7 +20,7 @@
         -->
         <general>
             <!--
-                On by default (the plan's svc-5-07): classifying copies what the host already sees and
+                On by default: classifying copies what the host already sees and
                 changes no traffic, so it works after the install with nothing set. With no element in
                 config.xml - a fresh install - the scripts take it as on too.
             -->
@@ -36,20 +36,20 @@
                     <if>/^(?!lo0$).*/</if>
                 </Filters>
             </interfaces>
-            <!-- the protocols the installed nDPI knows, by name (apps.py list, through configd) -->
-            <apps type="JsonKeyValueStoreField">
+            <!-- the protocols the installed nDPI knows, by name (apps.py list, through configd: ApplicationField) -->
+            <apps type="OPNsense\AppControl\FieldTypes\ApplicationField">
                 <Required>N</Required>
                 <Multiple>Y</Multiple>
                 <ConfigdPopulateAct>appcontrol apps</ConfigdPopulateAct>
                 <SortByValue>Y</SortByValue>
             </apps>
             <!--
-                The applications blocked (the plan's svc-2-11): each gets a table as one of Application
+                The applications blocked: each gets a table as one of Application
                 tables does, a block rule of the plugin's on it (plugins.inc.d/appcontrol.inc), and the
                 connections nDPI names as it cut (classify.py, cut.py). None by default: blocking changes
-                traffic, so nothing is blocked until the owner chooses (the new-plugin standard, 15).
+                traffic, so nothing is blocked until the owner chooses.
             -->
-            <blocked type="JsonKeyValueStoreField">
+            <blocked type="OPNsense\AppControl\FieldTypes\ApplicationField">
                 <Required>N</Required>
                 <Multiple>Y</Multiple>
                 <ConfigdPopulateAct>appcontrol apps</ConfigdPopulateAct>
@@ -62,7 +62,7 @@
             </block_log>
             <!--
                 The alias's Expire: an address not seen again for this long leaves its table. 3600 s as
-                OPNsense's own virusprot and sshlockout; phase 0's lab (L5) found nothing asking for less.
+                OPNsense's own virusprot and sshlockout; the first lab found nothing asking for less.
                 60 is the least the Alias model takes.
             -->
             <ttl type="IntegerField">
@@ -74,7 +74,7 @@
             </ttl>
         </general>
         <!--
-            The Rules tab (the plan's top-01): an application, from a source, and what is done with it. Block
+            The Rules tab: an application, from a source, and what is done with it. Block
             gives a block rule of the plugin's on the application's table from the source
             (plugins.inc.d/appcontrol.inc), cuts its connections from there (classify.py, cut.py) and writes a
             Suricata rule that drops them; Alert writes a Suricata rule that alerts on them, and blocks
@@ -104,7 +104,7 @@
                     <Required>Y</Required>
                     <Default>0</Default>
                 </source_not>
-                <app type="JsonKeyValueStoreField">
+                <app type="OPNsense\AppControl\FieldTypes\ApplicationField">
                     <Required>Y</Required>
                     <ConfigdPopulateAct>appcontrol apps</ConfigdPopulateAct>
                     <SortByValue>Y</SortByValue>

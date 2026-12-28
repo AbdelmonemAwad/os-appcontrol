@@ -42,17 +42,22 @@ if [ -x /usr/local/opnsense/scripts/appcontrol/place-menu.sh ]; then
 	WHERE=$(/usr/local/opnsense/scripts/appcontrol/place-menu.sh) || WHERE=
 fi
 
-# On by default (the plan's svc-5-07), so the page's Apply is done here: the aliases, the filter so pf
+# On by default, so the page's Apply is done here: the aliases, the filter so pf
 # holds their tables, cron so their Expire runs, the Suricata rules of the Rules tab - the Intrusion
 # Detection's rules installed again when they changed - and the classifier, started again on an
-# upgrade, so it runs the new code. Off in Settings, it is stopped.
+# upgrade, so it runs the new code. Off in Settings, it is stopped. -w: configd, restarted above, may need
+# longer than its rc script waits for the socket. What came of a call is in what configctl prints, not in
+# its exit status. Suricata's rules it has yet to take, the classifier asks for again.
 STATE=
 if [ -f /usr/local/sbin/configctl ]; then
-	/usr/local/sbin/configctl appcontrol apply > /dev/null 2>&1 || true
-	/usr/local/sbin/configctl filter reload skip_alias > /dev/null 2>&1 || true
+	/usr/local/sbin/configctl -w 60 appcontrol apply > /dev/null 2>&1 || true
+	case $(/usr/local/sbin/configctl filter reload skip_alias 2> /dev/null) in
+	OK*)	;;
+	*)	echo "The filter reload did not finish: pf may hold the rules of before; Apply in Application Control reloads it again." ;;
+	esac
 	/usr/local/sbin/configctl cron restart > /dev/null 2>&1 || true
-	if /usr/local/sbin/configctl appcontrol suricata 2> /dev/null | grep -q '"changed": true'; then
-		/usr/local/sbin/configctl ids reload > /dev/null 2>&1 || true
+	if /usr/local/sbin/configctl appcontrol suricata 2> /dev/null | grep -qE '"(changed|reload_due)": true'; then
+		/usr/local/sbin/configctl appcontrol idsreload > /dev/null 2>&1 || true
 	fi
 	if /usr/local/bin/python3 /usr/local/opnsense/scripts/appcontrol/tables.py wanted 2> /dev/null | grep -q '"classify": true'; then
 		/usr/local/sbin/configctl appcontrol restart > /dev/null 2>&1 || true
@@ -70,6 +75,11 @@ own)	echo "Application Control installed: the page is at Firewall > Application 
 esac
 
 # selfcheck: begin - written by os-xgs-npu's tools/selfcheck/generate.py from selfcheck.json
+# pkg keeps a file it finds in the place of one of its own as <name>.pkgsave, and cron and OPNsense's hooks run
+# whatever lies in their folders: such a copy of a file of the plugin's is taken away.
+rm -f /usr/local/etc/cron.d/appcontrol-selfcheck.pkgsave \
+    /usr/local/etc/rc.syshook.d/start/50-appcontrol-selfcheck.pkgsave \
+    /usr/local/etc/rc.syshook.d/update/50-appcontrol-selfcheck.pkgsave
 # The self-check (selfcheck.py), as after every install or update of the plugin. pkg is still in its
 # transaction here, so it is started detached and waits (--wait) until pkg and OPNsense's firmware run have
 # ended. install/install.sh runs the same.

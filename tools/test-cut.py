@@ -277,7 +277,7 @@ check('which states are cut: both ends of a connection, its protocol, not over, 
 check('a state made 3 s after its connection\'s first packet was seen - within 5 s - is its own',
       sorted(cut.to_cut([read[0]._replace(began=NOW - 40 - 3)], found, NOW)), ['00000000000000a1', '00000000000000a2'])
 
-# 37,000 states - phase 0's L4 load - against 5,000 connections, looked up by their ends: one pass over each
+# 37,000 states - the first lab's load - against 5,000 connections, looked up by their ends: one pass over each
 many_states = [('%016x' % n, 'tcp', {('192.0.2.%d' % (n % 250 + 1), 10000 + n), ('198.51.100.%d' % (n % 200 + 1), 443)},
                 30, False) for n in range(37000)]
 many_conns = [cut.Conn('tcp', ('192.0.2.%d' % (n % 250 + 1), 10000 + n), ('198.51.100.%d' % (n % 200 + 1), 443), NOW - 30,
@@ -506,7 +506,8 @@ with tempfile.TemporaryDirectory() as tmp:
     log = setup(tmp, hwdrop=None)
     program(os.path.join(tmp, 'pfctl'), '#!/bin/sh\ncase "$*" in *"-T show"*) exit 0 ;; *"-T add"*) exit 0 ;; esac\nexit 1\n')
     summary = cut.cut(CONNS, NOW, ask=ask)
-    check('pf\'s states not to be read: nothing cut, said', (summary['cut'], len(summary['errors'])), (0, 1))
+    check('pf\'s states not to be read: nothing cut, said, every connection given back to be cut again',
+          (summary['cut'], len(summary['errors']), summary['left']), (0, 1, CONNS))
     log = setup(tmp, hwdrop=None)
     summary = cut.cut([{'proto': 6}], NOW, ask=ask)
     check('nothing that can be read: pf not asked, said', (calls(log), summary['errors']),

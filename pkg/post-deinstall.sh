@@ -14,6 +14,14 @@
 # there. Kept: the settings in config.xml, and the package ndpi, which pkg autoremove takes once
 # nothing needs it.
 
+# A release installed over this package brought files pkg does not know of, a hook or a line in cron among
+# them. install/copy-files.sh keeps the list of what it laid down: what pkg left of it goes too.
+if [ -f /usr/local/share/os-appcontrol/files ]; then
+	while IFS= read -r FILE; do
+		rm -f "/usr/local/${FILE}" "/usr/local/${FILE}.pkgsave"
+	done < /usr/local/share/os-appcontrol/files
+fi
+
 if [ -x /usr/local/opnsense/scripts/firmware/register.php ]; then
 	/usr/local/opnsense/scripts/firmware/register.php remove os-appcontrol > /dev/null 2>&1 || true
 fi
@@ -44,15 +52,24 @@ for d in /usr/local/opnsense/scripts/appcontrol /usr/local/opnsense/mvc/app/libr
 	[ -d "${d}" ] && find "${d}" -depth -type d -empty -delete 2> /dev/null
 done
 
+# And what the self-update keeps, which it writes outside pkg: its lock from the first check on, and what it
+# installed where it took a release over this package. Left there, os-xgs-npu takes the plugin for one whose
+# install failed, and installs it again with its next update.
+rm -rf /usr/local/share/os-appcontrol
+
 # The Suricata rules of the Rules tab, should pre-deinstall not have taken them out: no file of the package's. Its
 # installed copy in opnsense.rules/ too - pre-deinstall's reload failed, configd busy: the reload asked again.
+# -w: configd, restarted above, may need longer than its rc script waits for the socket.
 if [ -f /usr/local/etc/suricata/rules/appcontrol.rules ] || [ -f /usr/local/etc/suricata/opnsense.rules/appcontrol.rules ]; then
 	rm -f /usr/local/etc/suricata/rules/appcontrol.rules /usr/local/etc/suricata/rules/appcontrol.rules.new \
 		/usr/local/etc/suricata/rules/.appcontrol.rules.*.new
-	[ -f /usr/local/sbin/configctl ] && /usr/local/sbin/configctl ids reload > /dev/null 2>&1 || true
+	[ -f /usr/local/sbin/configctl ] && /usr/local/sbin/configctl -w 60 ids reload > /dev/null 2>&1 || true
 fi
 
-[ -f /usr/local/sbin/configctl ] && /usr/local/sbin/configctl filter reload skip_alias > /dev/null 2>&1 || true
+# The labels OPNsense gave the plugin's rules when it last wrote its rules, and the time before - where pf
+# refused the last, it holds those - by which pf's own list tells them from the owner's.
+RULES=$(sed -n 's/.* label "\([^"]*\)".* # Application Control: block .*/\1/p' /tmp/rules.debug /tmp/rules.debug.old 2> /dev/null)
+[ -f /usr/local/sbin/configctl ] && /usr/local/sbin/configctl -w 60 filter reload skip_alias > /dev/null 2>&1 || true
 [ -f /usr/local/sbin/configctl ] && /usr/local/sbin/configctl cron restart > /dev/null 2>&1 || true
 
 # The tables of the plugin's aliases that are gone, taken out of pf: a table outlives its alias and goes on holding
@@ -60,10 +77,33 @@ fi
 # something names it - is OPNsense's to keep. One a rule still holds is taken out too: pf keeps a rule the reload
 # replaced while a connection it made is open; a kill empties the table at once, and pf drops it when it frees the
 # rule (install/uninstall.sh says when it was seen).
-/sbin/pfctl -v -s Tables 2> /dev/null | awk '$2 ~ /^appcontrol_/ { print $2 }' |
+# config.xml says which aliases are still there, once it is whole: a save empties the file and writes it
+# again (OPNsense's Config::save()), and an alias is not gone because the file is empty. It is given 5
+# seconds to have its end; without one every table stays.
+for second in 0 1 2 3 4 5; do
+	[ ${second} -eq 0 ] || sleep 1
+	NAMED=$(awk '/<name>appcontrol_/ { print } /<\/opnsense>/ { whole = 1 } END { exit !whole }' \
+	    /conf/config.xml 2> /dev/null) && WHOLE=yes && break
+	WHOLE=
+done
+[ -z "${WHOLE}" ] || /sbin/pfctl -v -s Tables 2> /dev/null | awk '$2 ~ /^appcontrol_/ { print $2 }' |
 while read -r table; do
-	grep -q "<name>${table}</name>" /conf/config.xml 2> /dev/null && continue
+	case ${NAMED} in *"<name>${table}</name>"*) continue ;; esac
 	/sbin/pfctl -t "${table}" -T kill > /dev/null 2>&1 || true
 done
 
-echo "Application Control removed; its settings stay in config.xml"
+# None of the plugin's rules is left in pf when that reload loaded, nor in the Intrusion Detection when its own
+# did. When the filter's did not, OPNsense loads the rule set before it again (filter.inc), the plugin's rules
+# with it. What is left is said, in place of a removal that is whole.
+LEFT=0
+[ -n "${RULES}" ] && LEFT=$(/sbin/pfctl -s rules 2> /dev/null | grep -cF -e "${RULES}")
+STILL=
+if [ "${LEFT:-0}" -gt 0 ]; then
+	STILL=yes
+	echo "Application Control removed, but pf still holds ${LEFT} of its rules: the filter reload did not load (where pf refused it, /tmp/rules.error says why); they go at the next reload that does"
+fi
+if [ -f /usr/local/etc/suricata/opnsense.rules/appcontrol.rules ]; then
+	STILL=yes
+	echo "Application Control removed, but the Intrusion Detection still has its Suricata rules: its reload did not finish; Apply in Services: Intrusion Detection: Administration takes them out"
+fi
+[ -n "${STILL}" ] || echo "Application Control removed; its settings stay in config.xml"

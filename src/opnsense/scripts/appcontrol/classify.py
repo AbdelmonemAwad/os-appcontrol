@@ -55,8 +55,8 @@ What a device sends names its connection - the server name of TLS and QUIC, HTTP
 can write any name to any address. So a blocked application's table, whose rule holds every device's new
 connections to it, takes a server only when cut.py finds that the firewall's own resolver gives that
 address for that name, and only when nothing named that address, within the address expiry, as an
-application that is not blocked (shared()); else that connection alone is cut - the plan's "the block
-restricted to cutting the connection where it is needed". Nothing here puts a server in a blocked
+application that is not blocked (shared()); else that connection alone is cut: the block
+goes no further than the connection it is needed for. Nothing here puts a server in a blocked
 application's table, and a table that becomes blocked is emptied first: what went into it before, from
 names alone, leaves it. A server in a blocked table that a connection names as an application not
 blocked is taken out of it (untable()).
@@ -153,6 +153,7 @@ CUT_MOST = 5000             # connections one cut takes; the rest wait for the n
 CUT_WAITING = 20000         # connections waiting for a cut at most; past it the oldest are left uncut, and said
 CUT_TRIES = 2               # runs a connection is given: one stopped at its time, or past cut.py's own, goes again
 SURICATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'suricata_rules.py')
+SURICATA_KEPT = STATE + '/suricata.json'        # what it keeps: a reload still due among it
 SURICATA_EVERY = 300        # seconds between two looks at the Suricata rules' sources and names: each change
                             # installs every rule of the Intrusion Detection again
 SURICATA_TIMEOUT = 900      # seconds a look may take - its reload of the Intrusion Detection's rules among them
@@ -970,8 +971,8 @@ class Cutter:
     """cut.py, run on the connections state.to_cut holds - at most CUT_MOST a run - beside the capture and
     not waited for, one run at a time; its answer, read when it ends, counted in the state. The list goes
     to it as a file in the work directory, in memory, removed once the run is over. A run past CUT_TIMEOUT
-    is stopped and its connections queued again, as are those cut.py says it did not reach before its own
-    budget ran out: each connection is given CUT_TRIES runs (requeue()).
+    is stopped and its connections queued again, as are those cut.py says it did not reach - its own budget ran
+    out before them, or pf's states could not be read: each connection is given CUT_TRIES runs (requeue()).
 
     What is blocked, for whom, goes to it as the service holds it - tables.policy() as the last Apply put it in
     force, read at the start and at each SIGHUP - in a file of the run's (POLICY), written again at a SIGHUP while
@@ -1045,7 +1046,7 @@ class Cutter:
         if isinstance(answer, dict):
             count_cut(state, answer, len(self.batch), now)
             if isinstance(answer.get('left'), list) and answer['left']:
-                requeue(state, answer['left'], now, 'cut.py ran out of its time before them')
+                requeue(state, answer['left'], now, 'cut.py did not reach them')
         self.proc, self.batch = None, []
         self._remove()
         return False
@@ -1079,25 +1080,43 @@ class SuricataRules:
     """suricata_rules.py beside the capture, not waited for, one run at a time, while a rule of the Rules tab is
     switched on: `start` once as the service starts - the rules written as the settings say, which the service
     reads itself then - and `refresh` every SURICATA_EVERY seconds after: what was applied resolved again, and the
-    Intrusion Detection told only when the file changed (the script runs configctl ids reload itself). Its answer is
-    a file in the work directory, read when it ends; what it could not do is the page's last error. A run past
-    SURICATA_TIMEOUT is stopped. No script (None): nothing run."""
+    Intrusion Detection told only when the file changed (the script runs configctl ids reload itself). With no rule
+    switched on, `refresh` alone, and only while such a reload is still due: one that failed as the last of them was
+    switched off leaves Suricata with its lines. Its answer is a file in the work directory, read when it ends; what
+    it could not do is the page's last error. A run past SURICATA_TIMEOUT is stopped. No script (None): nothing run."""
 
     def __init__(self, work, script=SURICATA):
         self.work, self.script = work, script
         self.proc = None
         self.started = 0.0
         self.next_at = None
+        self.kept_at = None
         self.runs = 0
         self.path = None
 
     def due(self, state):
-        return (self.script is not None and self.proc is None and bool(tables.ruled(state.conf))
-                and (self.next_at is None or time.monotonic() >= self.next_at))
+        if self.script is None or self.proc is not None or \
+                (self.next_at is not None and time.monotonic() < self.next_at):
+            return False
+        return bool(tables.ruled(state.conf)) or self.reload_due()
+
+    def reload_due(self):
+        """Whether what the script keeps says that a reload of the Intrusion Detection is still due: looked at every
+        SURICATA_EVERY seconds, by a clock of its own, so that a rule switched on meanwhile does not wait for it."""
+        if self.kept_at is not None and time.monotonic() - self.kept_at < SURICATA_EVERY:
+            return False
+        self.kept_at = time.monotonic()
+        try:
+            with open(SURICATA_KEPT, encoding='utf-8') as handle:
+                kept = json.load(handle)
+        except (OSError, ValueError):
+            return False
+        return isinstance(kept, dict) and kept.get('reload_due') is True
 
     def begin(self, state, now):
-        """The next run: start the first time, refresh after."""
-        verb = 'refresh' if self.runs else 'start'
+        """The next run: start the first time, refresh after - and where no rule is switched on, as start would take
+        away what the last Apply put in force."""
+        verb = 'refresh' if self.runs or not tables.ruled(state.conf) else 'start'
         self.runs += 1
         self.next_at = time.monotonic() + SURICATA_EVERY
         self.path = os.path.join(self.work, 'suricata-%d.out' % self.runs)
@@ -1235,16 +1254,21 @@ def say_unread(state, now=None):
     state.unread_said = set(state.where.unread)
 
 
-def was_blocking(status, conf, aliases):
-    """{application: table} blocked when the service last wrote status.json and blocked still: a restart
-    does not take them for blocked since, which would empty their tables."""
+def said_blocking(status):
+    """[application] blocked when the service last wrote status.json; none when it cannot be read."""
     try:
         with open(status, encoding='utf-8') as handle:
             before = json.load(handle).get('blocking')
     except (OSError, ValueError, AttributeError):
-        return {}
+        return []
+    return before if isinstance(before, list) else []
+
+
+def was_blocking(status, conf, aliases):
+    """{application: table} blocked when the service last wrote status.json and blocked still: a restart
+    does not take them for blocked since, which would empty their tables."""
     now = tables.blocked(conf, aliases)
-    return {app: now[app] for app in (before if isinstance(before, list) else []) if app in now}
+    return {app: now[app] for app in said_blocking(status) if app in now}
 
 
 def start_state(now, reader, config, catalogue_path, refresh, mount, work, status=STATUS):
@@ -1391,6 +1415,8 @@ def serve(stop_after=None, now=time.time, reader=ndpi.NDPIREADER, tcpdump=TCPDUM
             lost = max(0, current - next_close) + sum(1 for i in opened if not next_close <= i < current)
             for c in captures:
                 c.flows.restart(t)
+                # one that waits to be started again is tried now: its wait was reckoned on the clock as it was
+                c.retry_at = t
             state.dropped += lost
             if current < next_close:
                 log('Application Control: the clock went back: %d window(s) still open dropped, classifying goes on '
@@ -1484,10 +1510,11 @@ def main(argv):
         os.makedirs(STATE, mode=0o750, exist_ok=True)
         serve()
     except Exception as error:                                           # noqa: BLE001
-        # said, and the service ends; daemon(8) starts it again
+        # said, and the service ends; daemon(8) starts it again - with what it blocked still known (was_blocking())
         log('Application Control: the classifier stopped: %r' % error)
         try:
-            write_json(STATUS, {'error': {'at': time.time(), 'message': 'the classifier stopped: %r' % error}})
+            write_json(STATUS, {'blocking': said_blocking(STATUS),
+                                'error': {'at': time.time(), 'message': 'the classifier stopped: %r' % error}})
         except OSError:
             pass
         return 1

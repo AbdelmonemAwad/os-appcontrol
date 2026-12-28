@@ -16,7 +16,7 @@
  * the classifier fills - with Expire, so OPNsense's own cron empties an address of it once it has
  * not been seen for that long (pfctl -T expire). That is the kind of alias Firewall: Rules offers
  * in a rule's source and destination, and XGS: Settings' "Cut open connections when listed" can
- * name (phase 0's lab, L9, on an XGS 3300).
+ * name (the first lab, on an XGS 3300).
  *
  * The aliases this plugin owns are named appcontrol_ and described 'Application Control: '; any
  * other is the owner's and is never touched, whatever its name. Which ones are wanted is decided by

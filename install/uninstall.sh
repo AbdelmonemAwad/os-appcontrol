@@ -49,6 +49,11 @@ rm -f /usr/local/etc/rc.syshook.d/start/50-appcontrol-selfcheck \
     /usr/local/etc/rc.syshook.d/update/50-appcontrol-selfcheck \
     /usr/local/etc/cron.d/appcontrol-selfcheck \
     /usr/local/opnsense/mvc/app/library/OPNsense/System/Status/AppControlSelfCheckStatus.php
+# pkg keeps a file it finds in the place of one of its own as <name>.pkgsave, and cron and OPNsense's hooks run
+# whatever lies in their folders: such a copy of a file of the plugin's is taken away.
+rm -f /usr/local/etc/cron.d/appcontrol-selfcheck.pkgsave \
+    /usr/local/etc/rc.syshook.d/start/50-appcontrol-selfcheck.pkgsave \
+    /usr/local/etc/rc.syshook.d/update/50-appcontrol-selfcheck.pkgsave
 # selfcheck: end
 
 # the hook and the rc script, then everything else src/ lays down
@@ -74,7 +79,15 @@ service configd restart > /dev/null
 # PHP keeps them in its own temporary directory on 26.7 (/var/lib/php/tmp); /tmp is where they were
 rm -f /var/lib/php/tmp/opnsense_menu_cache.xml /var/lib/php/tmp/opnsense_acl_cache.json \
     /tmp/opnsense_menu_cache.xml /tmp/opnsense_acl_cache.json
-configctl filter reload skip_alias > /dev/null 2>&1 || true
+# The Intrusion Detection's copy of the Suricata rules still there: the reload above failed, and is asked for
+# once more. -w: configd, restarted above, may need longer than its rc script waits for the socket.
+if [ -f /usr/local/etc/suricata/opnsense.rules/appcontrol.rules ]; then
+    configctl -w 60 ids reload > /dev/null 2>&1 || true
+fi
+# The labels OPNsense gave the plugin's rules when it last wrote its rules, and the time before - where pf
+# refused the last, it holds those - by which pf's own list tells them from the owner's.
+RULES=$(sed -n 's/.* label "\([^"]*\)".* # Application Control: block .*/\1/p' /tmp/rules.debug /tmp/rules.debug.old 2> /dev/null)
+configctl -w 60 filter reload skip_alias > /dev/null 2>&1 || true
 configctl cron restart > /dev/null 2>&1 || true
 # The tables of the plugin's aliases that are gone, taken out of pf: a table outlives its alias and goes on holding the
 # addresses (os-blocklists, 2026-10-29). One whose alias is still in Firewall: Aliases - switched off, as something
@@ -83,9 +96,18 @@ configctl cron restart > /dev/null 2>&1 || true
 # (2026-11-29) a gateway rule taken out a minute before held appcontrol_Zoom, with its address, past the 30 seconds
 # this removal used to wait for it. A kill empties such a table at once and takes it out of pfctl -s Tables, and pf
 # drops it when it frees the rule (FreeBSD 15.1, 2026-11-29).
-/sbin/pfctl -v -s Tables 2> /dev/null | awk '$2 ~ /^appcontrol_/ { print $2 }' |
+# config.xml says which aliases are still there, once it is whole: a save empties the file and writes it
+# again (OPNsense's Config::save()), and an alias is not gone because the file is empty. It is given 5
+# seconds to have its end; without one every table stays.
+for second in 0 1 2 3 4 5; do
+    [ ${second} -eq 0 ] || sleep 1
+    NAMED=$(awk '/<name>appcontrol_/ { print } /<\/opnsense>/ { whole = 1 } END { exit !whole }' \
+        /conf/config.xml 2> /dev/null) && WHOLE=yes && break
+    WHOLE=
+done
+[ -z "${WHOLE}" ] || /sbin/pfctl -v -s Tables 2> /dev/null | awk '$2 ~ /^appcontrol_/ { print $2 }' |
 while read -r table; do
-    grep -q "<name>${table}</name>" /conf/config.xml 2> /dev/null && continue
+    case ${NAMED} in *"<name>${table}</name>"*) continue ;; esac
     /sbin/pfctl -t "${table}" -T kill > /dev/null 2>&1 || true
 done
 
@@ -96,4 +118,19 @@ if [ "${NDPI}" = ours ]; then
         echo "The package ndpi stays: another package needs it."
     fi
 fi
+# None of the plugin's rules is left in pf when that reload loaded, nor in the Intrusion Detection when its own
+# did. When the filter's did not, OPNsense loads the rule set before it again (filter.inc), the plugin's rules
+# with it. What is left is said, and the exit is 1.
+LEFT=0
+[ -n "${RULES}" ] && LEFT=$(/sbin/pfctl -s rules 2> /dev/null | grep -cF -e "${RULES}")
+STILL=
+if [ "${LEFT:-0}" -gt 0 ]; then
+    STILL=yes
+    echo "Application Control removed, but pf still holds ${LEFT} of its rules: the filter reload did not load (where pf refused it, /tmp/rules.error says why); they go at the next reload that does"
+fi
+if [ -f /usr/local/etc/suricata/opnsense.rules/appcontrol.rules ]; then
+    STILL=yes
+    echo "Application Control removed, but the Intrusion Detection still has its Suricata rules: its reload did not finish; Apply in Services: Intrusion Detection: Administration takes them out"
+fi
+[ -z "${STILL}" ] || exit 1
 echo "Application Control removed; its settings stay in config.xml"

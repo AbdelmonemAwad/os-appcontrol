@@ -16,7 +16,7 @@ put into them.
 Each table is an alias of type External in config.xml, written through OPNsense's own Alias model by
 aliases.php - so it is chosen in a rule's source or destination like any alias, and XGS: Settings'
 "Cut open connections when listed" can name it - with Expire: OPNsense's own cron then empties an
-address of it once it has not been seen for that long (pfctl -T expire; phase 0's lab, L9). An
+address of it once it has not been seen for that long (pfctl -T expire; the first lab). An
 address seen again is refreshed with pfctl -T zero, which starts its time again (same lab, on
 FreeBSD 15.1); an address new to the table is added with pfctl -T add.
 
@@ -51,6 +51,7 @@ import json
 import re
 import subprocess
 import sys
+import time
 import xml.etree.ElementTree as ET
 
 PREFIX = 'appcontrol_'
@@ -59,6 +60,8 @@ LONGEST = 31
 DESCRIPTION = 'Application Control: '
 PFCTL = '/sbin/pfctl'
 CONFIG = '/conf/config.xml'
+SAVE_WAIT = 5.0         # seconds a save of config.xml under way is waited for, at most
+SAVE_LOOK = 0.1         # and between two looks at it meanwhile
 CATALOGUE = '/var/db/os-appcontrol/ndpi.json'
 BATCH = 64
 TTL = 3600
@@ -92,6 +95,24 @@ def cut_name(prefix, name):
     return prefix + plain[:LONGEST - len(prefix) - len(suffix)] + suffix
 
 
+def config_root(path=CONFIG):
+    """config.xml's root element. OPNsense saves the file in place: Config::save() empties it, builds the new text
+    and only then writes it, so a read that meets a save finds nothing in it, or a text without its end. It is
+    looked at again until it is whole, SAVE_WAIT seconds at most; one that stays broken is an error, as it is to
+    ET.parse(), and one that is not there is one at once. It is read in one piece: a save between two would
+    spoil what began whole. OPNsense's lock is not waited for: a page's action holds it over a whole file."""
+    give_up = time.monotonic() + SAVE_WAIT
+    while True:
+        try:
+            with open(path, 'rb') as handle:
+                text = handle.read()
+            return ET.fromstring(text)
+        except ET.ParseError:
+            if time.monotonic() >= give_up:
+                raise
+        time.sleep(SAVE_LOOK)
+
+
 def settings(path=CONFIG):
     """The plugin's settings out of config.xml: classify (on by default: no element there is on),
     the interfaces chosen, the applications chosen for a table, those chosen to be blocked (none by
@@ -100,7 +121,7 @@ def settings(path=CONFIG):
     out = {'classify': True, 'interfaces': [], 'apps': [], 'blocked': [], 'block_log': False, 'ttl': TTL,
            'rules': [], 'read': False}
     try:
-        root = ET.parse(path).getroot()
+        root = config_root(path)
     except (OSError, ET.ParseError):
         return out
     out['read'] = True
@@ -277,7 +298,7 @@ def interfaces(chosen, path=CONFIG):
     obtained from upstream. The classifier watches these (classify.py), and Suricata sees a device's own address on
     them, before NAT (status.py rules)."""
     try:
-        root = ET.parse(path).getroot()
+        root = config_root(path)
     except (OSError, ET.ParseError):
         return []
     found = root.find('interfaces')
@@ -306,7 +327,7 @@ def interfaces(chosen, path=CONFIG):
 def interface_names(path=CONFIG):
     """{interface: the name the firewall's pages give it} - its description, or its key in capitals."""
     try:
-        root = ET.parse(path).getroot()
+        root = config_root(path)
     except (OSError, ET.ParseError):
         return {}
     found = root.find('interfaces')
@@ -327,7 +348,7 @@ def interface_devices(path=CONFIG):
     source takes for an interface's network; None when config.xml cannot be read, so a caller keeps what it last
     read rather than take an interface's name for an alias's."""
     try:
-        root = ET.parse(path).getroot()
+        root = config_root(path)
     except (OSError, ET.ParseError):
         return None
     found = root.find('interfaces')
@@ -574,7 +595,7 @@ def present(path=CONFIG):
     named appcontrol_ and described 'Application Control: '."""
     out = {}
     try:
-        root = ET.parse(path).getroot()
+        root = config_root(path)
     except (OSError, ET.ParseError):
         return out
     for alias in root.findall('OPNsense/Firewall/Alias/aliases/alias'):
@@ -674,7 +695,7 @@ def flush_gone(pf, path=CONFIG):
     kill empties such a table at once and takes it out of pfctl -s Tables, and pf drops it when it frees the rule
     (FreeBSD 15.1, 2026-11-29): no wait is needed."""
     try:
-        root = ET.parse(path).getroot()
+        root = config_root(path)
         names = {(a.findtext('name') or '').strip() for a in root.findall('OPNsense/Firewall/Alias/aliases/alias')}
     except (OSError, ET.ParseError):
         return []

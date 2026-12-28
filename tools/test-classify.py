@@ -10,7 +10,7 @@
 # rewording these lines, or presenting such a work without them, infringes the author's copyright.
 """The classifier, run with stand-ins for what only a firewall has: ndpiReader, tcpdump and pfctl.
 
-- ndpiReader's CSV as phase 0's lab read it on an XGS 3300 (OPNsense 26.7.9, ndpi-6.0.d20260909,1):
+- ndpiReader's CSV as the first lab read it on an XGS 3300 (OPNsense 26.7.9, ndpi-6.0.d20260909,1):
   tools/fixtures/lab-*.csv are those files with every address made a documentation one; the rows
   and names found must be the lab's. The catalogue's two outputs, -a 1 and -H, are in the format of
   the source of nDPI de5c784 (tools/fixtures/ndpiReader-*.txt, written for the test, not read on a box).
@@ -27,6 +27,7 @@
 import json
 import os
 import select
+import signal
 import stat
 import struct
 import sys
@@ -1171,6 +1172,14 @@ with tempfile.TemporaryDirectory() as tmp:
     state, saved, rows, asked, held = service(tmp, TWO, YOUTUBE, YOUTUBE, now=Clock(-1000, 3), timeout=15, stop_after=1)
     check('the clock gone back 1000 s: windows close again at once, in the clock\'s new time',
           (state.windows, state.last and state.last['window'] < int(began // classify.WINDOW)), (1, True))
+with tempfile.TemporaryDirectory() as tmp:
+    # its first tcpdump ends at once, as where the device is not there yet: it waits 30 s to be started again
+    first_ends = 'if open(%r).read().count("tcpdump ") == 1:\n    sys.exit(1)\n' % os.path.join(tmp, 'calls')
+    state, saved, rows, asked, held = service(tmp, first_ends + TWO, YOUTUBE, YOUTUBE, now=Clock(-1000, 3), timeout=15,
+                                              stop_after=3)
+    check('the clock gone back 1000 s while a capture waits to be started again: started then, not when the clock is there '
+          'again', (len([line for line in asked if line.startswith('tcpdump')]), saved['interfaces'][0]['packets'] > 0),
+          (2, True))
 
 
 # ------------------------------------------------------------- the interfaces, read again at each window's close
@@ -1441,6 +1450,31 @@ with tempfile.TemporaryDirectory() as tmp:
     check('no status.json, or one not to be read: none', (classify.was_blocking(os.path.join(tmp, 'none.json'), {
         'classify': True, 'blocked': ['YouTube']}, aliases), classify.was_blocking(before, {'classify': True, 'blocked': [
             'YouTube']}, aliases)), ({}, {}))
+    with open(before, 'w') as handle:
+        json.dump({'error': None}, handle)
+    check('a status.json that names none: none', classify.was_blocking(before, {'classify': True, 'blocked': ['YouTube']}, aliases), {})
+    # ended by an error: started again by daemon(8), it knows still what it blocked, and an error once more changes nothing
+    with open(before, 'w') as handle:
+        json.dump({'blocking': ['YouTube'], 'since': T0}, handle)
+    kept = classify.STATE, classify.STATUS, classify.serve, classify.log, [signal.getsignal(s) for s in (
+        signal.SIGTERM, signal.SIGINT)]
+    said = []
+
+    def failing_service():
+        raise RuntimeError('a fault of its own')
+
+    classify.STATE, classify.STATUS, classify.serve, classify.log = tmp, before, failing_service, said.append
+    try:
+        ended = [classify.main(['classify.py', 'run']) for _ in range(2)]
+    finally:
+        classify.STATE, classify.STATUS, classify.serve, classify.log = kept[:4]
+        for number, handler in zip((signal.SIGTERM, signal.SIGINT), kept[4]):
+            signal.signal(number, handler)
+    check('the service ended by an error, twice: said, and what it blocked still known - so its tables are not emptied as '
+          'those of applications blocked since', (ended, json.load(open(before))['error']['message'], said[-1],
+                                                  classify.was_blocking(before, {'classify': True, 'blocked': ['YouTube']}, aliases)),
+          ([1, 1], "the classifier stopped: RuntimeError('a fault of its own')",
+           "Application Control: the classifier stopped: RuntimeError('a fault of its own')", {'YouTube': 'appcontrol_YouTube'}))
     config = os.path.join(tmp, 'config.xml')
     with open(config, 'w') as handle:
         handle.write('<opnsense><OPNsense><Firewall><Alias><aliases><alias><enabled>1</enabled><name>appcontrol_YouTube'
@@ -1698,7 +1732,9 @@ with tempfile.TemporaryDirectory() as tmp:
     check('cut.py out of its own time before some: those it gives back queued again, a second run each',
           [(c['client'][1], c.get('tries')) for c in state.to_cut], [(51201, 2), (51202, 2)])
     run_cutter(cutter, state)
-    check('given back again on their second run: left uncut, counted', (state.to_cut, state.totals['cut_skipped']), ([], 1))
+    check('given back again on their second run: left uncut, counted, said', (
+        state.to_cut, state.totals['cut_skipped'], state.error['message']),
+        ([], 1, '1 connection(s) of a blocked application left uncut: cut.py did not reach them, 2 times'))
     with open(os.path.join(tmp, 'mode'), 'w') as handle:
         handle.write('said')
     said = []
@@ -1817,8 +1853,51 @@ with tempfile.TemporaryDirectory() as tmp:
                                                   stop_after=1)
         check('the service with no rule switched on: suricata_rules.py never run - Apply took the file away',
               os.path.exists(verbs_file), False)
+        # a reload still due once the last rule was switched off: Suricata has its lines until one is done
+        kept_file, classify.SURICATA_KEPT = classify.SURICATA_KEPT, os.path.join(tmp, 'suricata.json')
+        try:
+            for text, want in ((json.dumps({'reload_due': True}), ['refresh', 'refresh']), (json.dumps({'reload_due': False}), []),
+                               ('{"reload_due": tr', []), ('[true]', [])):
+                with open(classify.SURICATA_KEPT, 'w') as handle:
+                    handle.write(text)
+                service(tmp, TWO, YOUTUBE, YOUTUBE, suricata=os.path.join(tmp, 'suricata_rules.py'), stop_after=2)
+                verbs = open(verbs_file).read().split() if os.path.exists(verbs_file) else []
+                check('the service with no rule switched on, what is kept %s: %s' % (
+                    text, 'refresh alone, asked again while it stays due - start would take away what was applied' if want else
+                    'nothing run'), verbs[:2], want)
+                if verbs:
+                    os.remove(verbs_file)
+        finally:
+            classify.SURICATA_KEPT = kept_file
     finally:
         classify.SURICATA_EVERY = kept_every
+
+with tempfile.TemporaryDirectory() as tmp:
+    # when it is looked at: what is kept once in SURICATA_EVERY seconds, not at each turn of the loop; a rule switched on
+    # meanwhile at once
+    class Conf:
+        conf = {'classify': True, 'rules': []}
+
+    kept_file, classify.SURICATA_KEPT = classify.SURICATA_KEPT, os.path.join(tmp, 'suricata.json')
+    clock = [1000.0]
+    real_monotonic, classify.time.monotonic = classify.time.monotonic, lambda: clock[0]
+    try:
+        looks = classify.SuricataRules(tmp, os.path.join(tmp, 'none.py'))
+        seen = [looks.due(Conf)]
+        with open(classify.SURICATA_KEPT, 'w') as handle:
+            json.dump({'reload_due': True}, handle)
+        for step in (1, classify.SURICATA_EVERY - 2, 1):
+            clock[0] += step
+            seen.append(looks.due(Conf))
+        check('a reload that becomes due with no rule switched on: seen within SURICATA_EVERY seconds, the file not read '
+              'again before', seen, [False, False, False, True])
+        looks.next_at = clock[0] + 10
+        waits = looks.due(Conf)
+        looks.next_at, Conf.conf = None, {'classify': True, 'rules': [{'enabled': True, 'app': 'YouTube'}]}
+        check('a run made less than SURICATA_EVERY seconds ago: waited for; a rule switched on since the last look: at once',
+              (waits, looks.due(Conf)), (False, True))
+    finally:
+        classify.time.monotonic, classify.SURICATA_KEPT = real_monotonic, kept_file
 
 # ------------------------------------------------------- the settings read again (SIGHUP): an application blocked since
 with tempfile.TemporaryDirectory() as tmp:
@@ -2356,6 +2435,14 @@ with tempfile.TemporaryDirectory() as tmp:
           'here, Suricata not running; the rules file\'s lines', (found['ids'], found['suricata']['lines']),
           ({'enabled': True, 'mode': 'ips', 'interfaces': ['lan', 'opt2'], 'names': ['LAN', 'OPT2'], 'internal': [],
             'running': False}, 37))
+    told = []
+    for due in (None, False, True):
+        with open(os.path.join(tmp, 'suricata-due.json'), 'w') as handle:
+            json.dump(dict({'lines': 37}, **({} if due is None else {'reload_due': due})), handle)
+        told.append(status.rules(config, os.path.join(tmp, 'status.json'), os.path.join(tmp, 'suricata-due.json'),
+                                 os.path.join(tmp, 'ndpi.json'), os.path.join(tmp, 'none.pid'))['suricata']['due'])
+    check('status.py rules: whether the Intrusion Detection has still to take the lines written - a file of before this was '
+          'kept says nothing of it', told, [False, False, True])
     with open(os.path.join(tmp, 'ndpi.json'), 'w') as handle:
         json.dump({'protocols': {'YouTube': 'Media', 'NetFlix': 'Video', 'TLS': 'Web'}}, handle)
     found = status.rules(config, os.path.join(tmp, 'none.json'), os.path.join(tmp, 'none.json'), os.path.join(tmp, 'ndpi.json'),
