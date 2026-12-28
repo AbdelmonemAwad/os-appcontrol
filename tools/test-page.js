@@ -194,7 +194,7 @@ check('a rule that gives no Suricata line: why, whatever is due',
 const why = 'E: detect: protocol "ssh" cannot be used in a signature <1> & more';
 const refused = state({}, Object.assign({}, rule, { suricata_refused: 2, suricata_refused_by: encode(why) }));
 check('what Suricata said of the lines it refused, on hover: whole, the quotes it writes a protocol\'s name in too',
-    [decode((refused.match(/ title="([^"]*)">/) || [])[1]), refused.replace(/<[^>]*>/g, '')],
+    [decode((refused.match(/ title="([^"]*)">/) || [])[1]), refused.split(/<[^>]*>/).join('')],
     [why, 'in force · 36 Suricata rules · 2 refused by Suricata']);
 
 console.log(failures ? failures + ' of ' + checks + ' checks failed' : checks + ' checks passed');

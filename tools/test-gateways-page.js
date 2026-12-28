@@ -114,7 +114,7 @@ check('a state or a problem not known: as pf not read, and left out', f.gwState(
     '<span class="text-muted">pf\'s rules could not be read</span>');
 check('each state its words',
     ['no_route', 'not_loaded', 'off', 'not_pass', 'family', 'table_off', 'older'].map((s) =>
-        f.gwState({}, { state: s, problems: [] }).replace(/<[^>]*>/g, '')),
+        f.gwState({}, { state: s, problems: [] }).split(/<[^>]*>/).join('')),
     ['loaded without its gateway: its connections take the main route',
         'not in pf: not applied yet, or its gateway is down and Firewall: Settings: Advanced skips the rules of a gateway down',
         'switched off', 'a block or reject rule: OPNsense sends nothing by a gateway on it',
