@@ -34,8 +34,15 @@ const VOLT = path.join(path.dirname(__dirname), 'src', 'opnsense', 'mvc', 'app',
 let failures = 0;
 let checks = 0;
 
+/* the facts of one line stand apart (apart() in the page); here they are read as one line */
+const joined = {};
 function check(name, got, want) {
     checks++;
+    got = JSON.parse(JSON.stringify(got === undefined ? null : got).replace(/[\u2068\u2069]/g, function (mark) {
+        joined[mark] = (joined[mark] || 0) + 1;
+        return '';
+    }));
+    want = want === undefined ? null : want;
     const ok = JSON.stringify(got) === JSON.stringify(want);
     if (!ok) {
         failures++;
@@ -196,6 +203,9 @@ const refused = state({}, Object.assign({}, rule, { suricata_refused: 2, suricat
 check('what Suricata said of the lines it refused, on hover: whole, the quotes it writes a protocol\'s name in too',
     [decode((refused.match(/ title="([^"]*)">/) || [])[1]), refused.split(/<[^>]*>/).join('')],
     [why, 'in force · 36 Suricata rules · 2 refused by Suricata']);
+
+check('the facts of a line stand apart, for a page written from right to left',
+    [joined['\u2068'] > 0, joined['\u2068'] === joined['\u2069']], [true, true]);
 
 console.log(failures ? failures + ' of ' + checks + ' checks failed' : checks + ' checks passed');
 process.exit(failures ? 1 : 0);
