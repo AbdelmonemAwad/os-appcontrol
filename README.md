@@ -22,9 +22,10 @@
 
 Knowing which application a connection belongs to - with the open nDPI library - and acting on it: pf tables per application for rules and for routing by gateway, Suricata rules, and a cut in the coprocessor once a connection is known.
 
-> **1.0.4, the latest release (2026-12-28):** what is blocked and chosen outlasts an error and a list of
-> nDPI's that cannot be read, a reload that failed is said and asked for again, and an install is laid down
-> whole or not at all. **1.0.3 (2026-12-26)** brought the [self-check](#self-check); **1.0.1
+> **1.0.5, the latest release (2027-01-01):** a figure stays with its own words on an Arabic page. **1.0.4
+> (2026-12-28):** what is blocked and chosen outlasts an error and a list of nDPI's that cannot be read, a
+> reload that failed is said and asked for again, and an install is laid down whole or not at all.
+> **1.0.3 (2026-12-26)** brought the [self-check](#self-check); **1.0.1
 > (2026-11-30)** brought the fourth part and the fixes the labs
 > of 2026-11-22 and 2026-11-29 found; **1.0.0, the first release (2026-11-20)**, the first three parts.
 >
