@@ -37,6 +37,10 @@ with its gateway, and whether a connection in hardware keeps it.
 Plugin Changelog
 ================
 
+1.0.5
+
+* On an Arabic page a figure stays with its own words
+
 1.0.4
 
 * A blocked application stays blocked through an error of the
