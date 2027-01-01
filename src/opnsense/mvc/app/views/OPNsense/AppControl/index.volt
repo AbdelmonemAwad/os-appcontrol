@@ -82,6 +82,12 @@
         }
         /* KIT-JS-END */
 
+        /* Several facts in one line, each kept apart from the next (U+2068, U+2069): on a page written from right to
+           left "BitTorrent · 2" stood as one Latin run, and the 2 beside the wrong word. */
+        function apart(facts) {
+            return facts.map(function (fact) { return '\u2068' + fact + '\u2069'; }).join(' · ');
+        }
+
         /* what the page says while the self-check has the blocks switched off (selfcheck.py) */
         const blocks_off = "{{ lang._('Application blocks') }}" + ': ' +
             "{{ lang._('switched off by the self-check: something it relies on in OPNsense changed. It is switched on again when a later check passes: every hour, and at the next boot or update.') }}";
@@ -248,7 +254,7 @@
             const lines = (error ? [error.message] : []).concat(catalogue);
             $cards.append(card(lines.length ? 'warn' : '', 'fa-exclamation-triangle', "{{ lang._('Last error') }}",
                 error ? when(error.at) : (catalogue.length ? when(data.catalogue_read_at) : "{{ lang._('none') }}"),
-                lines.join(' · ')));
+                apart(lines)));
 
             empty_lines(data);
 
@@ -284,7 +290,7 @@
                     parts.push(count(blocking.dropped) + ' ' + "{{ lang._('dropped in hardware first') }}");
                 }
                 parts.push(count(blocking.packets) + ' ' + "{{ lang._('packets stopped since the rules were last loaded') }}");
-                said = parts.join(' · ') + '.';
+                said = apart(parts) + '.';
             }
             if (pending.length) {
                 said += (said ? ' ' : '') + "{{ lang._('Chosen to be blocked, not applied yet:') }}" + ' ' +
@@ -523,7 +529,7 @@
                                 esc(plain(row.suricata_refused_by)).replace(/"/g, '&quot;') + '">' +
                                 count(row.suricata_refused) + ' ' + "{{ lang._('refused by Suricata') }}" + '</span>');
                         }
-                        return parts.join(' · ');
+                        return apart(parts);
                     }
                 }
             })
@@ -742,7 +748,7 @@
             const ok = !!data && data.status === 'ok';
             $(target).attr('class', ok ? (late.length || not_written.length ? 'alert alert-warning' : 'text-muted')
                 : 'alert alert-danger')
-                .text(plain(lines.length ? lines.join(' · ') : (ok ? idle : "{{ lang._('The settings could not be applied.') }}"))).show();
+                .text(plain(lines.length ? apart(lines) : (ok ? idle : "{{ lang._('The settings could not be applied.') }}"))).show();
             refresh();
             $('#grid-apps').bootgrid('reload');
             $('#grid-categories').bootgrid('reload');

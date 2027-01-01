@@ -571,7 +571,8 @@ else:
         box, line = got.get('#ac-blocks-off', got), got.get('#ac-blocking', got)
         ok(box.get('shown') is bool(want) and (not want or box.get('text', '').startswith(want)),
            'the page, off %s, not done yet %s, its box: %s' % (off, late, box))
-        ok(line.get('text', '').startswith('Blocked: ') is (not want) and got.get('#ac-hw-on', {}).get('shown') is (not want)
+        # each fact of the line stands between two marks (apart() in the page)
+        ok(line.get('text', '').startswith('\u2068Blocked: ') is (not want) and got.get('#ac-hw-on', {}).get('shown') is (not want)
            and got.get('#ac-blocking-line', {}).get('shown') is (not want), '... and the line of what is blocked: %s' % line)
         said = drawn('/api/appcontrol/service/rules', dict(IDS, off=off, late=late))
         said = said.get('#ac-ids', said)
