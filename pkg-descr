@@ -37,6 +37,15 @@ with its gateway, and whether a connection in hardware keeps it.
 Plugin Changelog
 ================
 
+1.0.5
+
+* With the interface in Arabic each figure stays with its own words
+  where several stand in one line. In "BitTorrent · 2" the 2 was drawn
+  beside the wrong one
+* The folder of the menu entry can be read by every user after an
+  install from a page too. A web GUI that runs as another user than root
+  would not have shown the entry
+
 1.0.4
 
 * A blocked application stays blocked through an error of the
