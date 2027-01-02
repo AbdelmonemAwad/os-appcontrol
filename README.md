@@ -22,6 +22,10 @@
 
 Knowing which application a connection belongs to - with the open nDPI library - and acting on it: pf tables per application for rules and for routing by gateway, Suricata rules, and a cut in the coprocessor once a connection is known.
 
+**How to use its page**, tab by tab, with pictures and what each value means:
+[the user guide](https://npuforge.org/docs/manual/application-control/), and
+[the same in Arabic](https://npuforge.org/ar/manual/application-control/).
+
 > **1.0.5, the latest release (2027-01-01):** a figure stays with its own words on an Arabic page. **1.0.4
 > (2026-12-28):** what is blocked and chosen outlasts an error and a list of nDPI's that cannot be read, a
 > reload that failed is said and asked for again, and an install is laid down whole or not at all.
@@ -476,10 +480,8 @@ writes no such rule: its tables are aliases, and a rule names them like any othe
 
 ## Not yet, and why
 
-- **the page in a browser, an address expiring, beyond 1 Gbit/s** - the plugin has run on the second
-  XGS 3300, the XGS 136 and a plain OPNsense (below), driven from the shell through the calls the page
-  makes; the page itself has not been opened in a browser. An address leaving its table at its Expire,
-  the tables over a day, and the cost above the 941 Mbit/s the lab carried are not measured.
+- **an address expiring, beyond 1 Gbit/s** - an address leaving its table at its Expire, the tables over a
+  day, and the cost above the 941 Mbit/s the lab carried are not measured.
 - **`ndpiReader -H` and `-a 1` as other nDPI builds write them** - their format here is the source's
   (nDPI's commit de5c784, the package's): `ndpi_dump_protocols()` and `ndpi_generate_options()`. Those
   of ndpi-6.0.d20260909,1 were read on the three systems below: 99 categories, so `-a 1`'s
@@ -726,7 +728,7 @@ emptied, so 99 stayed listed in pf after Apply off and after the removal, until 
 taken out now, by Apply, `uninstall.sh` and the package's `post-deinstall.sh`, and the runs above found
 none left.
 
-Not tested: the page in a browser, an address expiring, beyond 1 Gbit/s (above).
+Not tested: an address expiring, beyond 1 Gbit/s (above).
 
 On 2026-11-20, from the branch of the second part, away from an appliance - its checks, run under Python
 3.14 and PHP 8.5, and the first part's run again beside them, all passing:
